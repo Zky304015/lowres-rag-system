@@ -1,14 +1,11 @@
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.env
-*.log
+target/
+*.class
+*.jar
 .idea/
+*.iml
 .vscode/
-node_modules/
-dist/
 .DS_Store
+*.log
 
 # 数据与结果不入库，只保留占位
 data/raw/*
@@ -19,3 +16,7 @@ reports/*
 !data/processed/.gitkeep
 !data/snapshot/.gitkeep
 !reports/.gitkeep
+
+# 前端
+frontend/node_modules/
+frontend/dist/

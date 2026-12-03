@@ -1,0 +1,1 @@
+# 校验模板（成员3 维护）：判断断言与证据是否一致，输出 support / contradict / unsupported
