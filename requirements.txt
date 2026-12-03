@@ -1,0 +1,13 @@
+# 版本按 D3 冻结，改动需组内同步
+fastapi
+uvicorn[standard]
+pydantic
+python-multipart
+pyyaml
+numpy
+pandas
+rank-bm25
+sentence-transformers
+jieba
+requests
+tqdm

@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+*.log
+.idea/
+.vscode/
+node_modules/
+dist/
+.DS_Store
+
+# 数据与结果不入库，只保留占位
+data/raw/*
+data/processed/*
+data/snapshot/*
+reports/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/snapshot/.gitkeep
+!reports/.gitkeep

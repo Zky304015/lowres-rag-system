@@ -1,0 +1,25 @@
+# 全组共用配置，只有成员4 可改
+app:
+  host: 0.0.0.0
+  port: 8000
+  timeout_seconds: 10
+retrieve:
+  top_k: 20
+  bm25_weight: 0.4
+  vector_weight: 0.6
+rerank:
+  threshold: 0.45
+  keep_n: 5
+generate:
+  model: ""          # D5 前填
+  max_tokens: 512
+  temperature: 0.3
+check:
+  support_ratio_min: 0.5
+  confidence_min: 0.45
+  max_repair_rounds: 2
+paths:
+  raw: data/raw
+  processed: data/processed
+  snapshot: data/snapshot
+  reports: reports
