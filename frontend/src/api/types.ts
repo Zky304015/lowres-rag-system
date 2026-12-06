@@ -1,0 +1,149 @@
+export interface ApiResponse<T> {
+  code: number
+  msg: string
+  data: T
+}
+
+export type ClaimLabel = 'support' | 'contradict' | 'unsupported' | 'pending'
+export type SystemKey = 'B0' | 'B1' | 'B2' | 'ours'
+
+export interface ProgressStage {
+  key: string
+  label: string
+  status: 'pending' | 'running' | 'done' | 'degraded'
+}
+
+export interface EvidenceItem {
+  segId: string
+  docId: string
+  lang: string
+  text: string
+  translation: string
+  score: number
+  rank: number
+}
+
+export interface ClaimSpan {
+  segId: string
+  start: number
+  end: number
+}
+
+export interface ClaimItem {
+  text: string
+  label: ClaimLabel
+  span: ClaimSpan
+  score: number
+  reason?: string
+}
+
+export interface AppConfig {
+  topK: number
+  bm25Weight: number
+  vectorWeight: number
+  rerankThreshold: number
+  keepN: number
+  model: string
+  maxTokens: number
+  temperature: number
+  supportRatioMin: number
+  confidenceMin: number
+  maxRepairRounds: number
+  checkEnabled: boolean
+}
+
+export interface StatsItem {
+  segmentCount: number
+  questionCount: number
+  avgLatencyMs: number
+  abstainRate: number
+}
+
+export interface AskRequest {
+  q: string
+  lang: string
+  system: SystemKey
+  config?: Partial<AppConfig>
+}
+
+export interface AskProgress {
+  stage: string
+  percent: number
+  stages: ProgressStage[]
+}
+
+export interface AskResponse {
+  answer: string
+  citations: string[]
+  evidence: EvidenceItem[]
+  claims: ClaimItem[]
+  confidence: number
+  abstained: boolean
+  degraded?: boolean
+  latencyMs?: number
+  progress?: AskProgress
+}
+
+export interface KBWarning {
+  line: number
+  message: string
+}
+
+export interface KBImportResult {
+  added: number
+  skipped: number
+  warnings: KBWarning[]
+  file?: string
+}
+
+export interface ReindexResult {
+  status: string
+  segmentCount: number
+  durationMs: number
+}
+
+export interface MetricRow {
+  system: SystemKey
+  metric: string
+  value: number
+}
+
+export interface EvalProgress {
+  runId: string
+  setId: string
+  progress: number
+  metrics: MetricRow[]
+}
+
+export interface QuestionDetail {
+  qid: string
+  question: string
+  system: SystemKey
+  answer: string
+  evidence: EvidenceItem[]
+  claims: ClaimItem[]
+  metrics: MetricRow[]
+  abstained: boolean
+  latencyMs: number
+}
+
+export interface CompareDataset {
+  setId: string
+  questionCount: number
+  metrics: MetricRow[]
+  questions: QuestionDetail[]
+}
+
+export interface HistoryItem {
+  id: string
+  q: string
+  lang: string
+  system: SystemKey
+  answer: string
+  confidence: number
+  abstained: boolean
+  ts: string
+  latencyMs: number
+  evidence: EvidenceItem[]
+  claims: ClaimItem[]
+}
