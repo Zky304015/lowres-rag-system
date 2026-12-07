@@ -5,8 +5,6 @@ import com.lowres.rag.api.dto.ClaimLabel;
 import com.lowres.rag.api.dto.ClaimSpan;
 import com.lowres.rag.api.dto.EvidenceItem;
 import com.lowres.rag.api.port.CheckerPort;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,8 +22,6 @@ import java.util.regex.Pattern;
  * </ul>
  * 真实实现由成员3 用"规则层 + 语义层 + 回译一致性"三层校验替换。
  */
-@Component
-@ConditionalOnProperty(name = "app.mock.enabled", havingValue = "true", matchIfMissing = true)
 public class MockCheckerPort implements CheckerPort {
 
     private static final Pattern NUMBER = Pattern.compile("\\d[\\d,.]*");
@@ -91,11 +87,11 @@ public class MockCheckerPort implements CheckerPort {
                 String piece = sentence.substring(i, i + len);
                 int at = target.indexOf(piece);
                 if (at >= 0) {
-                    return new ClaimSpan(evidence.index(), at, at + len);
+                    return new ClaimSpan(evidence.segId(), at, at + len);
                 }
             }
         }
-        return new ClaimSpan(evidence.index(), 0, Math.min(20, target.length()));
+        return new ClaimSpan(evidence.segId(), 0, Math.min(20, target.length()));
     }
 
     /** 矛盾时把 span 指向证据里那个"正确的数值"，方便前端高亮对比 */
@@ -107,7 +103,7 @@ public class MockCheckerPort implements CheckerPort {
                 String right = evidenceNumbers.get(0);
                 int at = text.indexOf(right);
                 if (at >= 0) {
-                    return new ClaimSpan(item.index(), at, at + right.length());
+                    return new ClaimSpan(item.segId(), at, at + right.length());
                 }
             }
         }

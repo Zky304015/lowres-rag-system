@@ -1,8 +1,6 @@
 package com.lowres.rag.api.port.mock;
 
 import com.lowres.rag.api.port.KbPort;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,8 +9,6 @@ import java.util.List;
  * Mock 知识库：返回固定的统计与导入/重建结果，供 /api/kb/* 与看板联调。
  * 数字与 mock 语料同量级（1000—3000 段），便于前端展示时看到合理的分布。
  */
-@Component
-@ConditionalOnProperty(name = "app.mock.enabled", havingValue = "true", matchIfMissing = true)
 public class MockKbPort implements KbPort {
 
     private volatile int segments = 1240;

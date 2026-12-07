@@ -10,8 +10,13 @@ import com.lowres.rag.api.port.CheckerPort;
 import com.lowres.rag.api.port.GeneratorPort;
 import com.lowres.rag.api.port.RerankerPort;
 import com.lowres.rag.api.port.RetrieverPort;
+import com.lowres.rag.config.ConfigKeys;
 import com.lowres.rag.config.RuntimeConfig;
 import com.lowres.rag.service.eval.AnswerMetricsRecorder;
+import com.lowres.rag.service.eval.EvalRunner;
+import com.lowres.rag.service.eval.EvalViewBuilder;
+import com.lowres.rag.service.gateway.EvidenceAssembler;
+import com.lowres.rag.service.history.AskHistoryStore;
 import jakarta.annotation.PreDestroy;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
@@ -55,6 +60,7 @@ public class AskController {
     private final CheckerPort checker;
     private final RuntimeConfig config;
     private final AnswerMetricsRecorder metrics;
+    private final AskHistoryStore history;
 
     /**
      * 超时预算执行器：把每个环节丢进线程池按剩余预算等待，
@@ -73,13 +79,15 @@ public class AskController {
                          GeneratorPort generator,
                          CheckerPort checker,
                          RuntimeConfig config,
-                         AnswerMetricsRecorder metrics) {
+                         AnswerMetricsRecorder metrics,
+                         AskHistoryStore history) {
         this.retriever = retriever;
         this.reranker = reranker;
         this.generator = generator;
         this.checker = checker;
         this.config = config;
         this.metrics = metrics;
+        this.history = history;
     }
 
     @PreDestroy
@@ -93,8 +101,11 @@ public class AskController {
         int timeoutSeconds = config.getInt("timeoutSeconds", 10);
         long deadline = start + timeoutSeconds * 1000L;
         boolean degraded = false;
-        boolean noRetrieval = SYSTEM_B0.equalsIgnoreCase(request.system());
-        Map<String, Object> overrides = request.config();
+        // 前端传 B0/B1/B2/ours（大写 B），内部一律小写
+        String system = EvalRunner.normalizeSystem(request.system());
+        boolean noRetrieval = SYSTEM_B0.equals(system);
+        // 前端的 config 覆盖是扁平名（topK），内部按点号名（retrieve.topK）取，这里统一翻译
+        Map<String, Object> overrides = ConfigKeys.normalize(request.config());
 
         // ① 检索 + ② 重排
         List<EvidenceItem> evidence = new ArrayList<>();
@@ -114,7 +125,7 @@ public class AskController {
         GeneratorPort.GeneratedAnswer generated;
         try {
             generated = callWithBudget("生成", deadline,
-                    () -> generator.generate(request.q(), request.lang(), evidenceForGenerate, request.system()));
+                    () -> generator.generate(request.q(), request.lang(), evidenceForGenerate, system));
         } catch (Exception e) {
             log.warn("生成失败或超时，已降级：{}", e.getMessage());
             degraded = true;
@@ -153,14 +164,35 @@ public class AskController {
                     || bestScore < confidenceMin
                     || (!claims.isEmpty() && supportRatio < supportRatioMin);
         }
+        // 空答案一律按弃权处理：M3 可能只返回空串而不置 abstained 标志，
+        // 若直接透传，前端会显示一个空白答案卡片，指标里也统计不到这次弃权
+        abstained = abstained || generated.answer() == null || generated.answer().isBlank();
 
         String answer = abstained ? ABSTAIN_ANSWER : generated.answer();
         long latency = System.currentTimeMillis() - start;
         metrics.record(latency, abstained);
 
+        // 角标文案：第 i 个对应 rank=i+1 的证据，前端 citations[rank-1] 直接用
+        List<String> citations = circledList(evidence.size());
+        List<EvidenceItem> evidenceForHistory = List.copyOf(evidence);
+        List<ClaimItem> claimsForHistory = List.copyOf(claims);
+        history.append(request.q(), request.lang(), EvalViewBuilder.system(system), answer,
+                confidence, abstained, latency, evidenceForHistory, claimsForHistory);
+
         return ApiResponse.ok(new AskResponse(
-                answer, evidence, claims, confidence, abstained, degraded, latency));
+                answer, citations, evidence, claims, confidence, abstained, degraded, latency));
     }
+
+    /** ①②③… 与证据条数同长，超过 20 条回退成数字序号 */
+    static List<String> circledList(int count) {
+        List<String> result = new ArrayList<>(count);
+        for (int i = 1; i <= count; i++) {
+            result.add(i <= CIRCLED.length ? String.valueOf(CIRCLED[i - 1]) : String.valueOf(i));
+        }
+        return result;
+    }
+
+    private static final char[] CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳".toCharArray();
 
     /**
      * 按剩余预算执行单个环节。
@@ -187,7 +219,7 @@ public class AskController {
         }
     }
 
-    /** 召回 → 重排 → 转成带编号的证据列表 */
+    /** 召回 → 重排 → 归一 → 截断 → 转成带编号的证据列表 */
     private List<EvidenceItem> buildEvidence(String question, Map<String, Object> overrides) {
         int topK = (int) override(overrides, "retrieve.topK", config.getInt("retrieve.topK", 20));
         int keepN = (int) override(overrides, "rerank.keepN", config.getInt("rerank.keepN", 5));
@@ -197,16 +229,12 @@ public class AskController {
         if (config.getBool("features.rerank", true)) {
             kept = reranker.rerank(question, candidates).kept();
         } else {
-            kept = candidates.stream().limit(keepN).toList();
+            kept = candidates;
         }
-
-        List<EvidenceItem> evidence = new ArrayList<>();
-        int index = 1;
-        for (CandidateItem candidate : kept) {
-            evidence.add(new EvidenceItem(index++, candidate.segId(), candidate.docId(),
-                    candidate.text(), candidate.translation(), candidate.score(), candidate.lang()));
-        }
-        return evidence;
+        // 归一与截断都走 EvidenceAssembler：与评测链路同一份逻辑，
+        // 保证页面上的证据条数和报告里的 Recall@5 依据是同一批段落。
+        kept = EvidenceAssembler.keepTopN(EvidenceAssembler.normalize(kept), keepN);
+        return EvidenceAssembler.toEvidence(kept);
     }
 
     private double supportRatio(List<ClaimItem> claims) {

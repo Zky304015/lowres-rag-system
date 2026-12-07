@@ -47,7 +47,7 @@ class ApiContractTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.msg").value("ok"))
-                .andExpect(jsonPath("$.data.segments").isNumber());
+                .andExpect(jsonPath("$.data.segmentCount").isNumber());
     }
 
     @Test
@@ -62,13 +62,18 @@ class ApiContractTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn();
 
-        JsonNode data = mapper.readTree(result.getResponse().getContentAsString()).path("data");
+        JsonNode data = mapper
+                .readTree(result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
+                .path("data");
         assertThat(data.path("answer").asText()).isNotBlank();
         assertThat(data.path("evidence").size()).isGreaterThan(0);
         assertThat(data.path("claims").size()).isGreaterThan(0);
         assertThat(data.path("abstained").asBoolean()).isFalse();
-        // 证据编号必须从 1 开始连续，前端角标 ①②③ 依赖它
-        assertThat(data.path("evidence").get(0).path("index").asInt()).isEqualTo(1);
+        // 证据编号必须从 1 开始连续，前端角标 ①②③ 依赖 rank
+        assertThat(data.path("evidence").get(0).path("rank").asInt()).isEqualTo(1);
+        // 角标文案与证据条数等长，前端 citations[rank-1] 直接取
+        assertThat(data.path("citations").size()).isEqualTo(data.path("evidence").size());
+        assertThat(data.path("citations").get(0).asText()).isEqualTo("①");
     }
 
     @Test
@@ -134,27 +139,39 @@ class ApiContractTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"answer":"乞力马扎罗山海拔约4895米。",
-                                 "evidence":[{"index":1,"segId":"km-001","docId":"d1",
+                                 "evidence":[{"rank":1,"segId":"km-001","docId":"d1",
                                    "text":"Kilimanjaro ni mlima mrefu","translation":"乞力马扎罗山海拔5895米。",
                                    "score":0.91,"lang":"sw"}]}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.claims[0].label").value("contradict"))
-                .andExpect(jsonPath("$.data.claims[0].span.evidenceIndex").value(1));
+                // 定位用 segId，前端 claim.span.segId === evidence.segId 直接高亮
+                .andExpect(jsonPath("$.data.claims[0].span.segId").value("km-001"));
     }
 
     @Test
-    @DisplayName("配置读写：只允许白名单键，非法键整批拒绝")
+    @DisplayName("配置读写：返回扁平结构，扁平键与点号键都能写，非法键整批拒绝")
     void configReadWrite() throws Exception {
+        // 前端口径：扁平键 rerankThreshold
         mockMvc.perform(put("/api/config")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"rerank.threshold":0.6}
+                                {"rerankThreshold":0.6}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
-                .andExpect(jsonPath("$.data.config['rerank.threshold']").value(0.6));
+                .andExpect(jsonPath("$.data.rerankThreshold").value(0.6));
+
+        // 旧口径：点号键 rerank.threshold，仍然兼容
+        mockMvc.perform(put("/api/config")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"rerank.threshold":0.5}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.rerankThreshold").value(0.5));
 
         mockMvc.perform(put("/api/config")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -172,7 +189,7 @@ class ApiContractTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.status").value("ok"))
-                .andExpect(jsonPath("$.data.segments").isNumber());
+                .andExpect(jsonPath("$.data.segmentCount").isNumber());
     }
 
     @Test

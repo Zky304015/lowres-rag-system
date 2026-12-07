@@ -1,5 +1,7 @@
 package com.lowres.rag.api.port;
 
+import com.lowres.rag.api.dto.KbWarning;
+
 import java.util.List;
 
 /**
@@ -30,11 +32,40 @@ public interface KbPort {
     }
 
     /**
+     * 导入结果。
+     * <p>
+     * warnings 是"第 12 行：text 字段缺失"这类给人看的文本；
+     * details 是同样的信息但行号已拆成字段，给前端表格直接用。
+     * 两个都给不算重复：实现方只填得动哪个就填哪个，
+     * 网关侧会优先用 details，details 为空时再把 warnings 解析成结构化（见 KbWarning.parse）。
+     * 这样成员1 不必为了配合前端去改自己的返回结构。
+     *
      * @param added    入库段数
      * @param skipped  跳过段数
-     * @param warnings 告警明细（含行号）
+     * @param warnings 告警文本（含行号）
+     * @param details  结构化告警，可为空
      */
-    record ImportOutcome(int added, int skipped, List<String> warnings) {
+    record ImportOutcome(int added, int skipped, List<String> warnings, List<KbWarning> details) {
+
+        /** 兼容只返回文本告警的实现 */
+        public ImportOutcome(int added, int skipped, List<String> warnings) {
+            this(added, skipped, warnings, List.of());
+        }
+
+        /** 统一出口：结构化优先，文本兜底 */
+        public List<KbWarning> resolvedWarnings() {
+            if (details != null && !details.isEmpty()) {
+                return details;
+            }
+            if (warnings == null || warnings.isEmpty()) {
+                return List.of();
+            }
+            List<KbWarning> parsed = new java.util.ArrayList<>(warnings.size());
+            for (String warning : warnings) {
+                parsed.add(KbWarning.parse(warning));
+            }
+            return parsed;
+        }
     }
 
     /**

@@ -19,6 +19,7 @@ import com.lowres.rag.service.eval.model.EvalSet;
 import com.lowres.rag.service.eval.model.ExperimentGroup;
 import com.lowres.rag.service.eval.model.ExperimentReport;
 import com.lowres.rag.service.eval.model.RunRecord;
+import com.lowres.rag.service.gateway.EvidenceAssembler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -91,12 +92,19 @@ public class EvalRunner {
      * @param check     是否做断言校验（关掉则 claims 为空、支持率不可算）
      * @param judge     是否启用弃权判定（置信度与支持率门槛）
      * @param noiseRatio 注入无关段落的比例 0—1，0 表示不注入
+     * @param langFilter 只跑该语种的题，null 表示全部（E4 按语种分组就靠这个字段）
      */
     public record Variant(String label, String system, boolean rerank, boolean check,
-                          boolean judge, double noiseRatio) {
+                          boolean judge, double noiseRatio, String langFilter) {
+
+        /** 不分组语种的常规变体 */
+        public Variant(String label, String system, boolean rerank, boolean check,
+                       boolean judge, double noiseRatio) {
+            this(label, system, rerank, check, judge, noiseRatio, null);
+        }
 
         public static Variant ofSystem(String system) {
-            return switch (system) {
+            return switch (normalizeSystem(system)) {
                 case B0 -> new Variant(B0, B0, false, true, false, 0);
                 case B1 -> new Variant(B1, B1, false, true, false, 0);
                 case B2 -> new Variant(B2, B2, true, true, false, 0);
@@ -105,6 +113,18 @@ public class EvalRunner {
                         "未知系统 " + system + "，可选 " + String.join("/", ALL_SYSTEMS));
             };
         }
+    }
+
+    /**
+     * 系统标识归一化：前端 SystemKey 是 B0/B1/B2/ours（大写 B），内部一律小写。
+     * 双方都能传，网关负责翻译，避免"前端按文档传 B0 就被判成未知系统"。
+     */
+    public static String normalizeSystem(String raw) {
+        if (raw == null) {
+            return OURS;
+        }
+        String lower = raw.trim().toLowerCase();
+        return ALL_SYSTEMS.contains(lower) ? lower : lower;
     }
 
     /** 进度回调：评测在后台线程跑，进度经内存任务表回给 GET /api/eval/{runId} */
@@ -125,7 +145,9 @@ public class EvalRunner {
 
     /** 指定 runId 的入口，供后台任务表提前登记任务号 */
     public EvalReport run(String runId, String setId, List<String> systems, ProgressListener listener) {
-        List<String> targets = (systems == null || systems.isEmpty()) ? ALL_SYSTEMS : systems;
+        List<String> targets = (systems == null || systems.isEmpty())
+                ? ALL_SYSTEMS
+                : systems.stream().map(EvalRunner::normalizeSystem).toList();
         List<Variant> variants = targets.stream().map(Variant::ofSystem).toList();
 
         EvalSet set = setLoader.load(setId);
@@ -191,12 +213,17 @@ public class EvalRunner {
                         "向召回结果注入无关段落（插到最前，模拟真实噪声挤占证据位），看 Recall 与幻觉率如何变化。",
                         variantsE3()),
                 new Plan("E4", "跨语言迁移",
-                        "按提问语种分组分别跑 Ours。当前评测集若只有一种语种，本组只能给出单语基线，"
-                                + "跨语迁移需成员1 提供第二组平行语料后再看。",
+                        "按提问语种分组分别跑 Ours（zh / am 两组）。两组共用同一条链路与同一套配置，"
+                                + "差别只在提问语言，因此组间差异可归因到「跨语言提问」本身。"
+                                + "若要扩到第三、第四语种，只需往评测集里加题，本组会自动多出一行。",
                         variantsE4(set))
         );
 
-        int total = plan.stream().mapToInt(p -> p.variants().size() * set.size()).sum();
+        int total = plan.stream()
+                .mapToInt(p -> p.variants().stream()
+                        .mapToInt(v -> questionsFor(v, set.questions()).size())
+                        .sum())
+                .sum();
         int done = 0;
         long startedAt = System.currentTimeMillis();
         listener.onProgress(new EvalProgress("running", 0, 0, total));
@@ -207,7 +234,7 @@ public class EvalRunner {
             List<String> labels = new ArrayList<>();
             for (Variant variant : group.variants()) {
                 labels.add(variant.label());
-                for (EvalQuestion question : set.questions()) {
+                for (EvalQuestion question : questionsFor(variant, set.questions())) {
                     records.add(runOne(variant, question));
                     done++;
                     int percent = total == 0 ? 0 : (int) Math.floor(done * 100.0 / total);
@@ -259,9 +286,22 @@ public class EvalRunner {
         set.questions().forEach(q -> langs.add(q.lang() == null ? "zh" : q.lang()));
         List<Variant> variants = new ArrayList<>();
         for (String lang : langs) {
-            variants.add(new Variant("ours-" + lang, OURS, true, true, true, 0));
+            // langFilter 是关键：每个语种组只跑该语种的题。
+            // 之前不带这个字段，两组都把全部题跑了一遍，两行数字完全相同，E4 等于没比。
+            variants.add(new Variant("ours-" + lang, OURS, true, true, true, 0, lang));
         }
         return variants;
+    }
+
+    /** 变体实际要跑的题：带语种过滤就只取该语种，否则全取 */
+    private List<EvalQuestion> questionsFor(Variant variant, List<EvalQuestion> questions) {
+        if (variant.langFilter() == null || variant.langFilter().isBlank()) {
+            return questions;
+        }
+        String lang = variant.langFilter();
+        return questions.stream()
+                .filter(q -> lang.equals(q.lang() == null ? "zh" : q.lang()))
+                .toList();
     }
 
     // ===== 单题执行 =====
@@ -276,7 +316,7 @@ public class EvalRunner {
             if (evidence.isEmpty() && !B0.equals(system)) {
                 return new RunRecord(q.qid(), label, q.question(), ABSTAIN_TEXT, q.goldAnswer(),
                         q.answerable(), true, List.of(), q.goldSegIds(), List.of(),
-                        System.currentTimeMillis() - start, "");
+                        List.of(), 0.0, System.currentTimeMillis() - start, "");
             }
 
             GeneratorPort.GeneratedAnswer generated = generator.generate(
@@ -313,14 +353,16 @@ public class EvalRunner {
 
             String answer = abstained ? ABSTAIN_TEXT : generated.answer();
             List<String> segIds = evidence.stream().map(EvidenceItem::segId).toList();
+            double bestScore = evidence.isEmpty() ? 0 : evidence.get(0).score();
+            double confidence = round3(0.5 * bestScore + 0.5 * supportRatio(claims));
             return new RunRecord(q.qid(), label, q.question(), answer, q.goldAnswer(),
                     q.answerable(), abstained, segIds, q.goldSegIds(), claims,
-                    System.currentTimeMillis() - start, "");
+                    evidence, confidence, System.currentTimeMillis() - start, "");
         } catch (Exception e) {
             log.warn("评测单题失败 qid={} label={}: {}", q.qid(), label, e.getMessage());
             return new RunRecord(q.qid(), label, q.question(), ABSTAIN_TEXT, q.goldAnswer(),
                     q.answerable(), true, List.of(), q.goldSegIds(), List.of(),
-                    System.currentTimeMillis() - start, e.getMessage());
+                    List.of(), 0.0, System.currentTimeMillis() - start, e.getMessage());
         }
     }
 
@@ -330,27 +372,31 @@ public class EvalRunner {
             return List.of();
         }
         int topK = config.getInt("retrieve.topK", 20);
+        int keepN = config.getInt("rerank.keepN", 5);
         List<CandidateItem> candidates = retriever.retrieve(q.question(), topK);
         List<CandidateItem> kept;
         if (variant.rerank() && config.getBool("features.rerank", true)) {
             kept = reranker.rerank(q.question(), candidates).kept();
         } else {
-            kept = candidates.stream().limit(config.getInt("rerank.keepN", 5)).toList();
+            kept = candidates;
         }
+        // 与 /api/ask 同一份归一与截断逻辑：重排开启时也要按 keepN 收口，
+        // 否则同一套配置在页面上是 5 条、在评测里可能是 8 条，指标与演示对不上。
+        kept = EvidenceAssembler.keepTopN(EvidenceAssembler.normalize(kept), keepN);
         if (variant.noiseRatio() > 0) {
+            // 噪声插到最前，故意不重排：E3 要的就是"无关段落挤占前 5 条"的效果
             kept = mixNoise(kept, variant.noiseRatio());
         }
-        return toEvidence(kept);
+        return EvidenceAssembler.toEvidence(kept);
     }
 
     /** 无噪声的单语召回，供 B0 的幻觉率核对用 */
     private List<EvidenceItem> basisEvidence(EvalQuestion q) {
         int topK = config.getInt("retrieve.topK", 20);
+        int keepN = config.getInt("rerank.keepN", 5);
         List<CandidateItem> candidates = retriever.retrieve(q.question(), topK);
-        List<CandidateItem> kept = candidates.stream()
-                .limit(config.getInt("rerank.keepN", 5))
-                .toList();
-        return toEvidence(kept);
+        return EvidenceAssembler.toEvidence(
+                EvidenceAssembler.keepTopN(EvidenceAssembler.normalize(candidates), keepN));
     }
 
     /**
@@ -376,20 +422,15 @@ public class EvalRunner {
         return mixed;
     }
 
-    private List<EvidenceItem> toEvidence(List<CandidateItem> kept) {
-        List<EvidenceItem> evidence = new ArrayList<>();
-        int index = 1;
-        for (CandidateItem candidate : kept) {
-            evidence.add(new EvidenceItem(index++, candidate.segId(), candidate.docId(),
-                    candidate.text(), candidate.translation(), candidate.score(), candidate.lang()));
-        }
-        return evidence;
-    }
-
     private void logMetrics(String runId, String label, MetricsCalculator.Metrics m) {
         log.info("[{}] 题次={} label={} EM={} F1={} 幻觉率={} Recall@5={} nDCG@5={} 误拒率={} P95={}ms",
                 runId, m.samples(), label, m.em(), m.f1(), m.hallucinationRate(),
                 m.recallAt5(), m.ndcgAt5(), m.falseRejectRate(), m.p95LatencyMs());
+    }
+
+    /** 置信度保留三位，避免导出里出现 0.5000000000000001 这类噪声 */
+    static double round3(double value) {
+        return Math.round(value * 1000.0) / 1000.0;
     }
 
     static double supportRatio(List<ClaimItem> claims) {

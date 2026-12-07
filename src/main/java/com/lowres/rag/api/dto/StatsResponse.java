@@ -1,21 +1,24 @@
 package com.lowres.rag.api.dto;
 
 /**
- * 运行状态：段落数、题数、延迟、弃权率
+ * 运行态统计：看板口径。
+ * <p>
+ * 前四个字段名与前端 StatsItem{segmentCount,questionCount,avgLatencyMs,abstainRate} 逐字一致，
+ * 其余为补充信息，前端不用也不影响。
  *
- * @param segments             知识库段数
- * @param documents            文档数
- * @param questions            评测集题数
- * @param avgLatencyMs         平均单题延迟
- * @param abstainRate          弃权率 0—1
- * @param recent24hQuestions   近 24 小时答题数
- * @param lastIndexTime        最近一次索引重建时间（ISO-8601），未建索引为空串
- * @param mockMode             是否处于 mock 模式
+ * @param segmentCount        知识库段落数
+ * @param documents           文档数
+ * @param questionCount       评测集题数
+ * @param avgLatencyMs        平均端到端延迟
+ * @param abstainRate         弃权率 0—1
+ * @param recent24hQuestions  近 24 小时问答次数
+ * @param lastIndexTime       最近一次建索引时间（ISO-8601），未建为空串
+ * @param mockMode            当前是否运行在 mock 模式
  */
 public record StatsResponse(
-        int segments,
+        int segmentCount,
         int documents,
-        int questions,
+        int questionCount,
         long avgLatencyMs,
         double abstainRate,
         int recent24hQuestions,

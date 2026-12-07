@@ -186,6 +186,90 @@ public class AppProperties {
         /** 修正回路最大轮数 */
         private int maxRepairRounds = 2;
 
+        // ===== 以下 8 项来自 M3《模块说明》的三层校验口径，默认值取其文档给出的数字 =====
+        // 放在这里而不是让 M3 另开一份 yml，是为了/D12 后设置页能统一调，不必两处配置。
+
+        /** 三层融合后的判 support 门槛 */
+        private double supportThreshold = 0.60;
+        /** 语义层判 contradict 的门槛：语义相似但否定极性相反 */
+        private double contradictSimilarity = 0.45;
+        /** 融合权重：字符 bigram Jaccard */
+        private double weightChar = 0.30;
+        /** 融合权重：语义 3-gram TF 余弦 */
+        private double weightSemantic = 0.50;
+        /** 融合权重：数值/实体锚点 */
+        private double weightAnchor = 0.20;
+        /** 单条断言最大长度（字），超长按谓词拆开 */
+        private int maxClaimLength = 40;
+        /** 校验时取前几条证据作依据 */
+        private int evidenceTopK = 5;
+        /** 目标支持率，低于此值触发修正回路 */
+        private double targetSupportRatio = 0.60;
+
+        public double getSupportThreshold() {
+            return supportThreshold;
+        }
+
+        public void setSupportThreshold(double supportThreshold) {
+            this.supportThreshold = supportThreshold;
+        }
+
+        public double getContradictSimilarity() {
+            return contradictSimilarity;
+        }
+
+        public void setContradictSimilarity(double contradictSimilarity) {
+            this.contradictSimilarity = contradictSimilarity;
+        }
+
+        public double getWeightChar() {
+            return weightChar;
+        }
+
+        public void setWeightChar(double weightChar) {
+            this.weightChar = weightChar;
+        }
+
+        public double getWeightSemantic() {
+            return weightSemantic;
+        }
+
+        public void setWeightSemantic(double weightSemantic) {
+            this.weightSemantic = weightSemantic;
+        }
+
+        public double getWeightAnchor() {
+            return weightAnchor;
+        }
+
+        public void setWeightAnchor(double weightAnchor) {
+            this.weightAnchor = weightAnchor;
+        }
+
+        public int getMaxClaimLength() {
+            return maxClaimLength;
+        }
+
+        public void setMaxClaimLength(int maxClaimLength) {
+            this.maxClaimLength = maxClaimLength;
+        }
+
+        public int getEvidenceTopK() {
+            return evidenceTopK;
+        }
+
+        public void setEvidenceTopK(int evidenceTopK) {
+            this.evidenceTopK = evidenceTopK;
+        }
+
+        public double getTargetSupportRatio() {
+            return targetSupportRatio;
+        }
+
+        public void setTargetSupportRatio(double targetSupportRatio) {
+            this.targetSupportRatio = targetSupportRatio;
+        }
+
         public double getSupportRatioMin() {
             return supportRatioMin;
         }

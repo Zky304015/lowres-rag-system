@@ -44,6 +44,16 @@ public class RuntimeConfig {
         VALIDATORS.put("check.supportRatioMin", Validator.doubleRange(0.0, 1.0));
         VALIDATORS.put("check.confidenceMin", Validator.doubleRange(0.0, 1.0));
         VALIDATORS.put("check.maxRepairRounds", Validator.intRange(0, 3));
+        // 以下 8 项供 M3 的三层校验调参：网关只负责受理与落盘，怎么用由 CheckTuning 决定。
+        // 放进白名单的意义是"D12 后设置页加个控件就能调"，不必等 M3 再开一套配置入口。
+        VALIDATORS.put("check.supportThreshold", Validator.doubleRange(0.30, 0.95));
+        VALIDATORS.put("check.contradictSimilarity", Validator.doubleRange(0.30, 0.90));
+        VALIDATORS.put("check.weightChar", Validator.doubleRange(0.0, 1.0));
+        VALIDATORS.put("check.weightSemantic", Validator.doubleRange(0.0, 1.0));
+        VALIDATORS.put("check.weightAnchor", Validator.doubleRange(0.0, 1.0));
+        VALIDATORS.put("check.maxClaimLength", Validator.intRange(10, 120));
+        VALIDATORS.put("check.evidenceTopK", Validator.intRange(1, 10));
+        VALIDATORS.put("check.targetSupportRatio", Validator.doubleRange(0.0, 1.0));
         VALIDATORS.put("features.rerank", Validator.bool());
         VALIDATORS.put("features.check", Validator.bool());
         // 注：双语召回开关不在这里 —— 它属于 M1/M2 的检索内部策略，网关置 true/false 没有实际效果，
@@ -147,6 +157,14 @@ public class RuntimeConfig {
         values.put("check.supportRatioMin", props.getCheck().getSupportRatioMin());
         values.put("check.confidenceMin", props.getCheck().getConfidenceMin());
         values.put("check.maxRepairRounds", props.getCheck().getMaxRepairRounds());
+        values.put("check.supportThreshold", props.getCheck().getSupportThreshold());
+        values.put("check.contradictSimilarity", props.getCheck().getContradictSimilarity());
+        values.put("check.weightChar", props.getCheck().getWeightChar());
+        values.put("check.weightSemantic", props.getCheck().getWeightSemantic());
+        values.put("check.weightAnchor", props.getCheck().getWeightAnchor());
+        values.put("check.maxClaimLength", props.getCheck().getMaxClaimLength());
+        values.put("check.evidenceTopK", props.getCheck().getEvidenceTopK());
+        values.put("check.targetSupportRatio", props.getCheck().getTargetSupportRatio());
         values.put("features.rerank", true);
         values.put("features.check", true);
     }

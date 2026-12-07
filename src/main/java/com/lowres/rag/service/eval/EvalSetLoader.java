@@ -90,7 +90,11 @@ public class EvalSetLoader {
         return new EvalSet(setId, questions);
     }
 
-    /** 内置示例集：4 题可答 + 2 题不可答，与 mock 语料对应 */
+    /**
+     * 内置示例集：两种提问语种（zh 提问乞力马扎罗、am 提问拉利贝拉），
+     * 共 6 题可答 + 3 题不可答。加 am 那一组是为了让 E4 跨语言迁移有对比对象——
+     * 只有一种语种时 E4 只能给单语基线，说不出"迁移"两个字。
+     */
     private EvalSet sampleSet(String setId) {
         List<EvalQuestion> questions = List.of(
                 new EvalQuestion("q-001", "乞力马扎罗山海拔多少米？", "zh",
@@ -104,6 +108,15 @@ public class EvalSetLoader {
                 new EvalQuestion("q-005", "乞力马扎罗山山顶的标准气压是多少百帕？", "zh",
                         "", List.of(), false),
                 new EvalQuestion("q-006", "乞力马扎罗山共有几条观光索道？", "zh",
+                        "", List.of(), false),
+                // 阿姆哈拉语提问：让 E4 有第二个语种可比。
+                // 金标准按"关键事实"给，不按 mock 生成的整句给 ——
+                // 否则等于拿生成器的输出当答案，指标会虚高。mock 下 EM 为 0 属预期。
+                new EvalQuestion("q-007", "ላሊበላ የሚገኘው የት ነው?", "am",
+                        "埃塞俄比亚", List.of("ll-001"), true),
+                new EvalQuestion("q-008", "በላሊበላ ስንት አብያተ ክርስቲያናት አሉ?", "am",
+                        "十一座", List.of("ll-003"), true),
+                new EvalQuestion("q-009", "የላሊበላ አብያተ ክርስቲያናት ቁመት ስንት ነው?", "am",
                         "", List.of(), false)
         );
         return new EvalSet(setId, questions);

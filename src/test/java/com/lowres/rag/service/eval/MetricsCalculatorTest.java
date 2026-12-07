@@ -24,7 +24,7 @@ class MetricsCalculatorTest {
                              List<String> evidence, List<String> goldSegs,
                              List<ClaimItem> claims, long latency) {
         return new RunRecord(qid, system, "q", answer, gold, answerable, abstained,
-                evidence, goldSegs, claims, latency, "");
+                evidence, goldSegs, claims, List.of(), 0.0, latency, "");
     }
 
     @Test

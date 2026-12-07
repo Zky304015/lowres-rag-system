@@ -130,7 +130,7 @@ public class ResultExporter {
 
     // ===== E1—E4 四组实验 =====
 
-    /** 导出四组实验：表格 + 每组一句话结论的留白 */
+    /** 导出四组实验：表格 + 每组一句话结论（按该组数字自动生成） */
     public Path exportSuite(ExperimentReport report) {
         Path dir = Path.of(props.getPaths().getReports());
         try {
@@ -159,16 +159,17 @@ public class ResultExporter {
         sb.append("- 题次：").append(report.totalRecords()).append('\n');
         sb.append("- 耗时：").append(report.elapsedMs() / 1000.0).append(" 秒\n");
         sb.append("- 生成时间：").append(TS.format(Instant.ofEpochMilli(report.finishedAt()))).append("\n\n");
-        sb.append("> 每组的「一句话结论」需在接真实模型后由人填写，不要用 mock 数字下结论。\n");
+        sb.append("> 每组的「一句话结论」按该组数字自动生成，句中每个数字都能在同一张表里指回对应单元格；\n");
+        sb.append("> mock 模式下句末会自动标注，提醒不能当方案效果结论。\n");
 
         for (ExperimentGroup group : report.groups()) {
             sb.append("\n## ").append(group.id()).append(' ').append(group.name()).append("\n\n");
             sb.append("> ").append(group.note()).append("\n\n");
             metricTable(sb, group.metrics());
-            sb.append("\n**一句话结论**：_（待填）_\n");
-            if ("E4".equals(group.id()) && group.metrics().size() <= 1) {
-                sb.append("\n> 当前评测集只有 1 组语种，E4 需要第二组平行语料才能体现迁移效果。\n");
-            }
+            sb.append("\n**一句话结论**：")
+                    .append(ConclusionWriter.forGroup(group.id(), group.metrics(),
+                            props.getMock().isEnabled()))
+                    .append('\n');
         }
 
         Files.writeString(dir.resolve("experiments_" + report.runId() + ".md"),

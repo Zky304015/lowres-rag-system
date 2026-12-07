@@ -61,9 +61,9 @@ class OpenApiConsistencyTest {
     }
 
     @Test
-    @DisplayName("十三个接口一个不少")
+    @DisplayName("十五个接口一个不少")
     void endpointCount() throws Exception {
-        assertThat(declaredEndpoints()).hasSize(13);
+        assertThat(declaredEndpoints()).hasSize(15);
     }
 
     // ===== 契约侧 =====

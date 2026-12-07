@@ -44,7 +44,7 @@ public class EvalJobRegistry {
     /** 提交任务，立刻返回 runId */
     public String submit(String setId, List<String> systems) {
         String runId = "run-" + System.currentTimeMillis() + "-" + sequence.incrementAndGet();
-        Job job = new Job();
+        Job job = new Job(setId == null ? "" : setId);
         jobs.put(runId, job);
         executor.submit(() -> {
             try {
@@ -92,6 +92,15 @@ public class EvalJobRegistry {
         private volatile EvalProgress progress = EvalProgress.idle();
         private volatile EvalReport report;
         private volatile String error = "";
+        private final String setId;
+
+        Job(String setId) {
+            this.setId = setId;
+        }
+
+        public String setId() {
+            return setId;
+        }
 
         void update(EvalProgress next) {
             this.progress = next;

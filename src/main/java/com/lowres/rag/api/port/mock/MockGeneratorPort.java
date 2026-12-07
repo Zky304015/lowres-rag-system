@@ -3,8 +3,6 @@ package com.lowres.rag.api.port.mock;
 import com.lowres.rag.api.dto.EvidenceItem;
 import com.lowres.rag.api.port.GeneratorPort;
 import com.lowres.rag.config.AppProperties;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,8 +16,6 @@ import java.util.List;
  *   <li>无证据时（ours/b1/b2）直接弃权，用来演示弃权路径。</li>
  * </ul>
  */
-@Component
-@ConditionalOnProperty(name = "app.mock.enabled", havingValue = "true", matchIfMissing = true)
 public class MockGeneratorPort implements GeneratorPort {
 
     private static final String ABSTAIN_ANSWER = "现有资料不足以回答该问题。";
@@ -54,8 +50,8 @@ public class MockGeneratorPort implements GeneratorPort {
             if (sentence.isBlank()) {
                 continue;
             }
-            answer.append(sentence).append(circled(item.index())).append("。");
-            citations.add(item.index());
+            answer.append(sentence).append(circled(item.rank())).append("。");
+            citations.add(item.rank());
         }
         if (answer.isEmpty()) {
             return new GeneratedAnswer(ABSTAIN_ANSWER, List.of(), 0.12, false, true);

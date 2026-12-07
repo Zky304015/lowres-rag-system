@@ -36,6 +36,16 @@ app:
     support-ratio-min: 0.5
     confidence-min: 0.45
     max-repair-rounds: 2
+    # 以下 8 项是 M3 三层校验的可调参数，口径取自 docs/M3-模块说明.md
+    # 成员3 实现时直接注入 CheckTuning 读取，不要另开一份 yml，避免两处配置打架
+    support-threshold: 0.60
+    contradict-similarity: 0.45
+    weight-char: 0.30
+    weight-semantic: 0.50
+    weight-anchor: 0.20
+    max-claim-length: 40
+    evidence-top-k: 5
+    target-support-ratio: 0.60
   paths:
     raw: data/raw
     processed: data/processed
@@ -45,10 +55,17 @@ app:
     eval-set: data/eval/eval_set.jsonl
     # 运行期可变配置落盘位置
     runtime-config: data/processed/runtime-config.json
-  # true：接口返回结构正确的 mock 数据，前端与各模块可并行开发；
-  # 成员1/2/3 实现对应 XxxPort 后置为 false 即切真实链路
+  # 端口装配由 config/PortWiringAutoConfiguration 统一负责，三个开关都不用改也能接入：
+  #   ① 成员实现了 XxxPort（@Component）→ 真实实现自动顶掉下面的默认实现；
+  #   ② M3 只给了一体化 VerifiedAnswerService.answer() → 适配桥自动接成生成+校验两段；
+  #   ③ 一个都没交 → 下面 mock=true 走 mock，mock=false 时接口返回 9001 而不是启动失败。
+  # mock 只是"没人交的时候用什么"，不是"必须关掉才能用真实实现"；想强制走真实实现再置 false。
   mock:
     enabled: true
+  # 适配桥总开关：默认开。M3 若直接实现 GeneratorPort/CheckerPort，适配桥会自动让开，无需关它；
+  # 只有 M3 的类名恰好撞上被识别的名字（VerifiedAnswerService 等）时才需要置 false。
+  m3:
+    adapter-enabled: true
   cors:
     allowed-origins:
       - http://localhost:5173
