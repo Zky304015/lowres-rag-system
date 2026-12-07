@@ -1,6 +1,23 @@
 # 全组共用配置，只有成员4 可改
 server:
   port: 8000
+  # 允许请求体到 20MB，语料导入走 multipart
+  tomcat:
+    max-swallow-size: 20MB
+
+spring:
+  application:
+    name: lowres-rag
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+  mvc:
+    throw-exception-if-no-handler-found: true
+  web:
+    resources:
+      # 关闭静态资源映射，让 404 走 NoHandlerFoundException，统一由异常处理器包成 code=1006
+      add-mappings: false
 
 app:
   timeout-seconds: 10
@@ -12,7 +29,7 @@ app:
     threshold: 0.45
     keep-n: 5
   generate:
-    model: ""          # D5 前填
+    model: ""          # D5 前填；留空表示走 mock 生成
     max-tokens: 512
     temperature: 0.3
   check:
@@ -24,3 +41,19 @@ app:
     processed: data/processed
     snapshot: data/snapshot
     reports: reports
+    # 评测集（由成员1 提供，JSONL：qid/question/lang/goldAnswer/goldSegIds/answerable）
+    eval-set: data/eval/eval_set.jsonl
+    # 运行期可变配置落盘位置
+    runtime-config: data/processed/runtime-config.json
+  # true：接口返回结构正确的 mock 数据，前端与各模块可并行开发；
+  # 成员1/2/3 实现对应 XxxPort 后置为 false 即切真实链路
+  mock:
+    enabled: true
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+      - http://127.0.0.1:5173
+
+logging:
+  level:
+    com.lowres.rag: INFO

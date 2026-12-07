@@ -1,0 +1,562 @@
+openapi: 3.0.3
+
+info:
+  title: 低资源语言对比式语义约束 RAG —— 网关接口契约
+  version: 1.2.0
+  description: |
+    M4 网关对外契约。本文件是**唯一权威来源**，代码实现与它不一致时以本文件为准，
+    改契约必须同时改 `docs/接口契约.md` 与 `OpenApiConsistencyTest`。
+
+    ## 三条全局约定
+    1. **HTTP 状态码恒为 200**。业务失败体现在 `code ≠ 0`，前端只判断 code，
+       不会因 4xx/5xx 触发浏览器或代理层的错误页（对应需求 4.8「任一题不出现 5xx」）。
+    2. **响应外壳恒为 `{code, msg, data}`**。`code = 0` 时 `data` 有值；失败时 `data` 为 null。
+    3. **时间单位统一毫秒**，字段名一律 `xxxMs`；比率一律 0—1 的小数，不写百分号。
+
+    ## 错误码分段
+    | 段位 | 含义 | 编号 |
+    |---|---|---|
+    | 1xxx | 参数 | 1001 参数不合法 / 1002 缺少必填参数 / 1003 参数类型不正确 / 1004 请求体不是合法 JSON / 1005 请求方法不支持 / 1006 接口不存在 |
+    | 2xxx | 检索 | 2001 检索失败 / 2002 索引尚未构建 / 2003 语料导入失败 |
+    | 3xxx | 生成 | 3001 生成超时 / 3002 生成失败 / 3003 生成结果解析失败 |
+    | 4xxx | 校验 | 4001 断言校验失败 / 4002 断言定位区间越界 |
+    | 5xxx | 评测 | 5001 评测执行失败 / 5002 评测任务不存在 / 5003 评测集为空 |
+    | 9xxx | 系统 | 9001 对应模块尚未接入 / 9002 调用超时已返回降级结果 / 9999 服务内部错误 |
+
+    ## 降级约定
+    单环节异常或超时（默认预算 10 秒，`timeoutSeconds` 可调）时，接口**不报错**，
+    而是把 `degraded` 置为 `true` 并返回已有数据；连答案都产不出来时返回固定弃权话术。
+
+servers:
+  - url: http://localhost:8000
+    description: 本地开发
+  - url: http://127.0.0.1:8000
+    description: 本地开发（IP 形式，前端 vite 代理用）
+
+tags:
+  - name: 问答
+  - name: 检索与重排
+  - name: 校验
+  - name: 评测
+  - name: 知识库
+  - name: 配置与状态
+
+paths:
+
+  /api/ask:
+    post:
+      tags: [问答]
+      summary: 问答主链路
+      description: |
+        检索 → 重排 → 生成 → 断言校验 → 弃权判定，一次返回前端三栏（答案 / 证据 / 断言）所需的全部数据。
+        `system` 决定走哪条链路：`b0` 不检索（原生模型）、`b1` 单语召回、`b2` 双语召回 + 重排、`ours` 全链路。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AskRequest' }
+      responses:
+        '200':
+          description: 恒为 200，业务结果看 code
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AskResponse' }
+
+  /api/retrieve:
+    post:
+      tags: [检索与重排]
+      summary: 候选召回
+      description: 双路融合召回 top-k。索引未就绪时返回空列表并把 `degraded` 置 true，不报错。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RetrieveRequest' }
+      responses:
+        '200':
+          description: 恒为 200
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/RetrieveResponse' }
+
+  /api/rerank:
+    post:
+      tags: [检索与重排]
+      summary: 对比式重排
+      description: 按阈值 τ_rank 过滤后保留 1—5 条，返回保留概率与本次阈值。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RerankRequest' }
+      responses:
+        '200':
+          description: 恒为 200
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/RerankResponse' }
+
+  /api/check:
+    post:
+      tags: [校验]
+      summary: 断言级事实校验
+      description: 把答案拆成断言，逐条判定 support / contradict / unsupported，并给出证据定位区间。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckRequest' }
+      responses:
+        '200':
+          description: 恒为 200
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CheckResponse' }
+
+  /api/eval:
+    post:
+      tags: [评测]
+      summary: 提交评测任务
+      description: |
+        后台单线程跑批，提交即返回 `runId`，前端按 `runId` 轮询进度。
+        默认跑 b0 / b1 / b2 / ours 四系统，产出 4 × 7 = 28 行指标。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EvalRequest' }
+      responses:
+        '200':
+          description: 恒为 200
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/EvalStartResponse' }
+
+  /api/eval/{runId}:
+    get:
+      tags: [评测]
+      summary: 查询评测进度与结果
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: { type: string, example: run-1796624461320-1 }
+      responses:
+        '200':
+          description: 任务不存在时 code=5002
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/EvalStatusResponse' }
+
+  /api/eval/export:
+    post:
+      tags: [评测]
+      summary: 导出最近一次完成的评测
+      description: 把最近一次 done 的报告重新写到 `reports/`，返回目录绝对路径。
+      responses:
+        '200':
+          description: 还没有完成的评测时 code=5002
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { type: string, description: 导出目录绝对路径 }
+
+  /api/kb/import:
+    post:
+      tags: [知识库]
+      summary: 导入语料
+      description: 带文件走 multipart 上传；不带文件则读取 `app.paths.raw` 下的既有语料。单文件上限 20MB。
+      parameters:
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string, default: sw, description: 语料语种代码 }
+      requestBody:
+        required: false
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: 模块未接入时 code=9001
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/KbImportResponse' }
+
+  /api/kb/reindex:
+    post:
+      tags: [知识库]
+      summary: 重建索引
+      responses:
+        '200':
+          description: 模块未接入时 code=9001
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/KbReindexResponse' }
+
+  /api/config:
+    get:
+      tags: [配置与状态]
+      summary: 读取运行期配置
+      description: 返回 `{config, editableKeys}`，前端设置页据此渲染表单，不要在页面里硬编码可选项。
+      responses:
+        '200':
+          description: 恒为 200
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ConfigPayload' }
+    put:
+      tags: [配置与状态]
+      summary: 修改运行期配置
+      description: |
+        只接受白名单键，**任一项非法则整批拒绝**（避免半套配置生效）。改完即时生效并落盘，
+        不需要重启。未知键返回 1001。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfigPatch' }
+      responses:
+        '200':
+          description: 恒为 200
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ConfigPayload' }
+
+  /api/config/reset:
+    post:
+      tags: [配置与状态]
+      summary: 配置恢复默认值
+      description: 以 `application.yml` 为默认值来源，重置后立即落盘。
+      responses:
+        '200':
+          description: 恒为 200
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ConfigPayload' }
+
+  /api/stats:
+    get:
+      tags: [配置与状态]
+      summary: 运行状态
+      description: 看板与课程报告里的「运行状态」数字取自这里，口径与评测指标一致。
+      responses:
+        '200':
+          description: 恒为 200
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/StatsResponse' }
+
+components:
+
+  schemas:
+
+    ApiResponse:
+      type: object
+      required: [code, msg, data]
+      properties:
+        code:
+          type: integer
+          description: 0 成功；其余见错误码分段
+          example: 0
+        msg:
+          type: string
+          description: 人话描述，前端可直接展示
+          example: ok
+        data:
+          nullable: true
+          description: 业务数据；code≠0 时为 null
+
+    AskRequest:
+      type: object
+      required: [q]
+      properties:
+        q: { type: string, description: 问题文本，不能为空, example: 乞力马扎罗山海拔多少米？ }
+        lang: { type: string, default: zh, description: 提问语言 }
+        system: { type: string, enum: [b0, b1, b2, ours], default: ours, description: 走哪条链路 }
+        config:
+          type: object
+          additionalProperties: true
+          description: 本次请求的临时覆盖（阈值、开关），只影响本次，不落盘
+
+    AskResponse:
+      type: object
+      properties:
+        answer:
+          type: string
+          description: 答案正文，带角标 ①②③；弃权时为固定句式「现有资料不足以回答该问题。」
+        evidence:
+          type: array
+          items: { $ref: '#/components/schemas/EvidenceItem' }
+        claims:
+          type: array
+          items: { $ref: '#/components/schemas/ClaimItem' }
+        confidence:
+          type: number
+          format: double
+          description: 0—1，= 0.5 × 最高重排分 + 0.5 × 支持断言占比
+        abstained: { type: boolean, description: 是否弃权 }
+        degraded: { type: boolean, description: 是否降级（超时或模块异常） }
+        latencyMs: { type: integer, format: int64, description: 端到端耗时 }
+
+    EvidenceItem:
+      type: object
+      properties:
+        index: { type: integer, description: 证据编号，从 1 开始，对应答案角标 }
+        segId: { type: string, description: 段落号 }
+        docId: { type: string, description: 文档号 }
+        text: { type: string, description: 目标语原文 }
+        translation: { type: string, description: 中文译文 }
+        score: { type: number, format: double, description: 重排后的保留概率 0—1 }
+        lang: { type: string, description: 语种代码 }
+
+    CandidateItem:
+      type: object
+      properties:
+        segId: { type: string }
+        docId: { type: string }
+        text: { type: string }
+        translation: { type: string }
+        score: { type: number, format: double, description: 归一化召回分 0—1 }
+        lang: { type: string }
+
+    ClaimItem:
+      type: object
+      properties:
+        id: { type: string, description: 断言编号，从 1 开始 }
+        text: { type: string, description: 单条不超过 40 字 }
+        label: { $ref: '#/components/schemas/ClaimLabel' }
+        span: { $ref: '#/components/schemas/ClaimSpan' }
+        score: { type: number, format: double, description: 校验置信度 0—1 }
+
+    ClaimLabel:
+      type: string
+      enum: [support, contradict, unsupported, pending]
+      description: support 有据 / contradict 与证据矛盾 / unsupported 无据可依 / pending 未校验
+
+    ClaimSpan:
+      type: object
+      properties:
+        evidenceIndex: { type: integer, description: 证据编号；0 表示未定位 }
+        start: { type: integer, description: 在该证据 text 中的起始下标，未定位为 -1 }
+        end: { type: integer, description: 结束下标（不含），未定位为 -1 }
+
+    RetrieveRequest:
+      type: object
+      required: [q]
+      properties:
+        q: { type: string, description: 问题文本，不能为空 }
+        k: { type: integer, default: 20, description: 返回候选条数，上限 100 }
+
+    RetrieveResponse:
+      type: object
+      properties:
+        candidates:
+          type: array
+          items: { $ref: '#/components/schemas/CandidateItem' }
+        degraded: { type: boolean, description: 索引未就绪时为空列表 + true }
+
+    RerankRequest:
+      type: object
+      required: [q]
+      properties:
+        q: { type: string, description: 问题文本，不能为空 }
+        candidates:
+          type: array
+          items: { $ref: '#/components/schemas/CandidateItem' }
+
+    RerankResponse:
+      type: object
+      properties:
+        kept:
+          type: array
+          description: 保留的证据段，1—5 条，按保留概率降序
+          items: { $ref: '#/components/schemas/CandidateItem' }
+        scores:
+          type: array
+          items: { type: number, format: double }
+          description: 与 kept 一一对应的保留概率
+        threshold: { type: number, format: double, description: 本次使用的保留阈值 }
+        degraded: { type: boolean }
+
+    CheckRequest:
+      type: object
+      required: [answer]
+      properties:
+        answer: { type: string, description: 待校验答案，不能为空 }
+        evidence:
+          type: array
+          items: { $ref: '#/components/schemas/EvidenceItem' }
+
+    CheckResponse:
+      type: object
+      properties:
+        claims:
+          type: array
+          items: { $ref: '#/components/schemas/ClaimItem' }
+        supportRatio: { type: number, format: double, description: 支持断言占比 0—1 }
+
+    EvalRequest:
+      type: object
+      properties:
+        setId: { type: string, default: default, description: 评测集标识 }
+        systems:
+          type: array
+          items: { type: string, enum: [b0, b1, b2, ours] }
+          default: [b0, b1, b2, ours]
+
+    EvalStartResponse:
+      type: object
+      properties:
+        runId: { type: string, example: run-1796624461320-1 }
+        progress: { $ref: '#/components/schemas/EvalProgress' }
+
+    EvalStatusResponse:
+      type: object
+      properties:
+        runId: { type: string }
+        status: { type: string, enum: [running, done, failed] }
+        progress: { $ref: '#/components/schemas/EvalProgress' }
+        metrics:
+          type: array
+          description: 四系统 × 七指标，status=done 时有值
+          items: { $ref: '#/components/schemas/MetricRow' }
+        error: { type: string, description: status=failed 时的原因，正常为空串 }
+
+    EvalProgress:
+      type: object
+      properties:
+        stage: { type: string, enum: [idle, running, metrics, export, done, failed] }
+        percent: { type: integer, description: 0—100 }
+        done: { type: integer, description: 已完成题次 }
+        total: { type: integer, description: 总题次 = 题数 × 系统数 }
+
+    MetricRow:
+      type: object
+      properties:
+        system: { type: string, description: b0 / b1 / b2 / ours }
+        metric:
+          type: string
+          enum: [em, f1, hallucinationRate, recallAt5, ndcgAt5, falseRejectRate, p95LatencyMs]
+        value: { type: number, format: double }
+
+    KbImportResponse:
+      type: object
+      properties:
+        added: { type: integer, description: 入库段数 }
+        skipped: { type: integer, description: 跳过段数（重复、过短、字段缺失） }
+        warnings:
+          type: array
+          items: { type: string }
+          description: 告警明细，需能指出具体行号
+
+    KbReindexResponse:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, running, failed] }
+        segments: { type: integer }
+        elapsedMs: { type: integer, format: int64 }
+
+    ConfigPayload:
+      type: object
+      properties:
+        config:
+          type: object
+          additionalProperties: true
+          description: 当前全部可调项
+        editableKeys:
+          type: array
+          items: { type: string }
+          description: 白名单键，前端据此渲染表单
+
+    ConfigPatch:
+      type: object
+      additionalProperties: true
+      description: |
+        可改项白名单（14 项）：
+        timeoutSeconds 1—60；retrieve.topK 5—50；retrieve.bm25Weight 0—1；retrieve.vectorWeight 0—1；
+        rerank.threshold 0.30—0.90；rerank.keepN 1—5；generate.model 任意串；generate.maxTokens 64—4096；
+        generate.temperature 0—1；check.supportRatioMin 0—1；check.confidenceMin 0—1；check.maxRepairRounds 0—3；
+        features.rerank 布尔；features.check 布尔。
+        未知键或越界值返回 1001，且整批不生效。
+      example:
+        rerank.threshold: 0.5
+
+    StatsResponse:
+      type: object
+      properties:
+        segments: { type: integer, description: 知识库段数 }
+        documents: { type: integer }
+        questions: { type: integer, description: 评测集题数 }
+        avgLatencyMs: { type: integer, format: int64 }
+        abstainRate: { type: number, format: double, description: 0—1 }
+        recent24hQuestions: { type: integer }
+        lastIndexTime: { type: string, description: 最近一次索引重建时间（ISO-8601），未建索引为空串 }
+        mockMode: { type: boolean, description: 是否处于 mock 模式 }
