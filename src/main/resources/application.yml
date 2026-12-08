@@ -1,6 +1,23 @@
 # 全组共用配置，只有成员4 可改
 server:
   port: 8000
+  # 允许请求体到 20MB，语料导入走 multipart
+  tomcat:
+    max-swallow-size: 20MB
+
+spring:
+  application:
+    name: lowres-rag
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+  mvc:
+    throw-exception-if-no-handler-found: true
+  web:
+    resources:
+      # 关闭静态资源映射，让 404 走 NoHandlerFoundException，统一由异常处理器包成 code=1006
+      add-mappings: false
 
 app:
   timeout-seconds: 10
@@ -12,15 +29,48 @@ app:
     threshold: 0.45
     keep-n: 5
   generate:
-    model: ""          # D5 前填
+    model: ""          # D5 前填；留空表示走 mock 生成
     max-tokens: 512
     temperature: 0.3
   check:
     support-ratio-min: 0.5
     confidence-min: 0.45
     max-repair-rounds: 2
+    # 以下 8 项是 M3 三层校验的可调参数，口径取自 docs/M3-模块说明.md
+    # 成员3 实现时直接注入 CheckTuning 读取，不要另开一份 yml，避免两处配置打架
+    support-threshold: 0.60
+    contradict-similarity: 0.45
+    weight-char: 0.30
+    weight-semantic: 0.50
+    weight-anchor: 0.20
+    max-claim-length: 40
+    evidence-top-k: 5
+    target-support-ratio: 0.60
   paths:
     raw: data/raw
     processed: data/processed
     snapshot: data/snapshot
     reports: reports
+    # 评测集（由成员1 提供，JSONL：qid/question/lang/goldAnswer/goldSegIds/answerable）
+    eval-set: data/eval/eval_set.jsonl
+    # 运行期可变配置落盘位置
+    runtime-config: data/processed/runtime-config.json
+  # 端口装配由 config/PortWiringAutoConfiguration 统一负责，三个开关都不用改也能接入：
+  #   ① 成员实现了 XxxPort（@Component）→ 真实实现自动顶掉下面的默认实现；
+  #   ② M3 只给了一体化 VerifiedAnswerService.answer() → 适配桥自动接成生成+校验两段；
+  #   ③ 一个都没交 → 下面 mock=true 走 mock，mock=false 时接口返回 9001 而不是启动失败。
+  # mock 只是"没人交的时候用什么"，不是"必须关掉才能用真实实现"；想强制走真实实现再置 false。
+  mock:
+    enabled: true
+  # 适配桥总开关：默认开。M3 若直接实现 GeneratorPort/CheckerPort，适配桥会自动让开，无需关它；
+  # 只有 M3 的类名恰好撞上被识别的名字（VerifiedAnswerService 等）时才需要置 false。
+  m3:
+    adapter-enabled: true
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+      - http://127.0.0.1:5173
+
+logging:
+  level:
+    com.lowres.rag: INFO
