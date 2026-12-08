@@ -58,7 +58,7 @@ const claims: ClaimItem[] = [
   {
     text: '吐鲁番夏季气温很高。',
     label: 'support',
-    span: { segId: 'seg_001', start: 0, end: 16 },
+    span: { segId: 'seg_001', start: 0, end: 8 },
     score: 0.95,
     reason: '与证据 seg_001 语义一致'
   },
@@ -111,60 +111,60 @@ const metrics = (): MetricRow[] => [
 
 function buildAnswer(): string {
   return [
-    '吐鲁番的主要气候特点是夏季非常炎热，白天气温常超过 40 摄氏度。[{1}]',
-    '当地最具代表性的农产品是葡萄，尤其以无核白葡萄闻名。[{2}]',
-    '至于是否需要提前预约入园，现有证据没有明确说明，建议进一步核实。[{3}]'
+    '吐鲁番的主要气候特点是夏季非常炎热，白天气温常超过 40 摄氏度。①',
+    '当地最具代表性的农产品是葡萄，尤其以无核白葡萄闻名。②',
+    '至于是否需要提前预约入园，现有证据没有明确说明，建议进一步核实。③'
   ].join(' ')
 }
 
 function askMock(req: AskRequest): ApiResponse<AskResponse> {
+  if (req.q.includes('失败')) {
+    return { code: 3001, msg: '模拟生成服务超时，请重试', data: null as unknown as AskResponse }
+  }
   const abstained = req.q.includes('预约') && req.system === 'B0'
   return ok({
-    answer: abstained ? '现有证据不足以可靠回答该问题，系统选择弃权。' : buildAnswer(),
+    answer: abstained ? '现有资料不足以回答该问题。' : buildAnswer(),
     citations: ['①', '②', '③'],
     evidence,
     claims: abstained ? [] : claims,
     confidence: abstained ? 0.32 : 0.87,
     abstained,
-    degraded: false,
-    latencyMs: 3120,
-    progress: {
-      stage: 'done',
-      percent: 100,
-      stages: [
-        { key: 'retrieve', label: '检索', status: 'done' },
-        { key: 'rerank', label: '重排', status: 'done' },
-        { key: 'generate', label: '生成', status: 'done' },
-        { key: 'check', label: '校验', status: 'done' }
-      ]
-    }
+    degraded: req.q.includes('降级'),
+    latencyMs: 3120
   })
 }
 
-const configMock: AppConfig = {
+const defaultConfig: AppConfig = {
   topK: 20,
   bm25Weight: 0.4,
   vectorWeight: 0.6,
   rerankThreshold: 0.45,
   keepN: 5,
-  model: 'low-res-demo',
+  model: '',
   maxTokens: 512,
   temperature: 0.3,
   supportRatioMin: 0.5,
   confidenceMin: 0.45,
   maxRepairRounds: 2,
-  checkEnabled: true
+  checkEnabled: true,
+  rerankEnabled: true,
+  timeoutSeconds: 10
 }
+
+let currentConfig: AppConfig = { ...defaultConfig }
 
 const statsMock: StatsItem = {
   segmentCount: 1268,
+  documents: 42,
   questionCount: 120,
   avgLatencyMs: 3240,
-  abstainRate: 0.06
+  abstainRate: 0.06,
+  recent24hQuestions: 18,
+  lastIndexTime: '2026-12-08T09:30:00+08:00',
+  mockMode: true
 }
 
 function compareMock(setId: string): ApiResponse<CompareDataset> {
-  const systems: SystemKey[] = ['B1', 'ours']
   const questions: QuestionDetail[] = [
     {
       qid: 'q001',
@@ -173,7 +173,7 @@ function compareMock(setId: string): ApiResponse<CompareDataset> {
       answer: buildAnswer(),
       evidence,
       claims,
-      metrics: metrics(),
+      metrics: metrics().filter(row => row.system === 'ours'),
       abstained: false,
       latencyMs: 3010
     },
@@ -181,19 +181,26 @@ function compareMock(setId: string): ApiResponse<CompareDataset> {
       qid: 'q002',
       question: '吐鲁番有什么特色农产品？',
       system: 'ours',
-      answer: '吐鲁番最具代表性的农产品是葡萄，尤其以无核白葡萄闻名。',
+      answer: '吐鲁番最具代表性的农产品是葡萄，尤其以无核白葡萄闻名。②',
       evidence: evidence.slice(1, 3),
       claims: claims.slice(0, 2),
-      metrics: metrics(),
+      metrics: metrics().filter(row => row.system === 'ours'),
       abstained: false,
       latencyMs: 2680
     }
   ]
   const expanded = questions.flatMap(question => [
     { ...question, system: 'ours' as SystemKey },
-    { ...question, system: 'B1' as SystemKey, answer: '吐鲁番夏天很热，当地水果也比较多。', claims: claims.slice(0, 1), metrics: metrics(), latencyMs: 2400 }
+    {
+      ...question,
+      system: 'B1' as SystemKey,
+      answer: '吐鲁番夏天很热，当地水果也比较多。',
+      claims: claims.slice(0, 1),
+      metrics: metrics().filter(row => row.system === 'B1'),
+      latencyMs: 2400
+    }
   ])
-  return ok({ setId, questionCount: expanded.length, metrics: metrics(), questions: expanded })
+  return ok({ setId, questionCount: questions.length, metrics: metrics(), questions: expanded })
 }
 
 const historyMock: HistoryItem[] = [
@@ -205,7 +212,7 @@ const historyMock: HistoryItem[] = [
     answer: buildAnswer(),
     confidence: 0.87,
     abstained: false,
-    ts: '2026-12-06 10:20',
+    ts: '2026-12-08T10:20:00+08:00',
     latencyMs: 3120,
     evidence,
     claims
@@ -215,25 +222,51 @@ const historyMock: HistoryItem[] = [
     q: '游客进入吐鲁番是否需要提前预约？',
     lang: 'zh',
     system: 'B0',
-    answer: '现有证据不足以可靠回答该问题，系统选择弃权。',
+    answer: '现有资料不足以回答该问题。',
     confidence: 0.32,
     abstained: true,
-    ts: '2026-12-06 09:58',
+    ts: '2026-12-08T09:58:00+08:00',
     latencyMs: 1400,
     evidence,
     claims: []
   }
 ]
 
+function evalResult(runId: string, setId: string): EvalProgress {
+  return {
+    runId,
+    setId,
+    progress: 100,
+    metrics: metrics(),
+    status: 'done',
+    stage: 'done',
+    done: 8,
+    total: 8,
+    error: ''
+  }
+}
+
 export const mockApi = {
-  ask: (req: AskRequest) => delay(askMock(req), 900),
-  getConfig: () => delay(ok(configMock)),
-  updateConfig: (config: AppConfig) => delay(ok(config)),
+  ask: (req: AskRequest) => delay(askMock(req), 1600),
+  getConfig: () => delay(ok({ ...currentConfig })),
+  updateConfig: (config: AppConfig) => {
+    currentConfig = { ...config }
+    return delay(ok({ ...currentConfig }))
+  },
+  resetConfig: () => {
+    currentConfig = { ...defaultConfig }
+    return delay(ok({ ...currentConfig }))
+  },
   getStats: () => delay(ok(statsMock)),
-  importKB: () => delay(ok<KBImportResult>({ added: 128, skipped: 3, file: 'turpan_corpus.jsonl', warnings: [{ line: 24, message: '目标语字段为空，已跳过' }, { line: 88, message: '重复段落 hash，已跳过' }] }), 1200),
-  reindex: () => delay(ok<ReindexResult>({ status: 'completed', segmentCount: 1268, durationMs: 1840 }), 1200),
-  startEval: (setId: string) => delay(ok<EvalProgress>({ runId: `run_${Date.now()}`, setId, progress: 100, metrics: metrics() }), 800),
-  getEvalProgress: (runId: string) => delay(ok<EvalProgress>({ runId, setId: 'eval30', progress: 100, metrics: metrics() }), 300),
+  importKB: (file: File) => delay(ok<KBImportResult>({
+    added: 128,
+    skipped: 3,
+    file: file.name,
+    warnings: [{ line: 24, message: '目标语字段为空，已跳过' }, { line: 88, message: '重复段落 hash，已跳过' }]
+  }), 1200),
+  reindex: () => delay(ok<ReindexResult>({ status: 'ok', segmentCount: 1268, durationMs: 1840 }), 1200),
+  startEval: (setId: string, _systems: SystemKey[]) => delay(ok(evalResult(`run_${Date.now()}`, setId)), 800),
+  getEvalProgress: (runId: string) => delay(ok(evalResult(runId, 'eval30')), 300),
   getCompare: (setId: string) => delay(compareMock(setId)),
-  getHistory: () => delay(ok(historyMock))
+  getHistory: (limit: number) => delay(ok(historyMock.slice(0, limit)))
 }

@@ -36,6 +36,7 @@ const meta = computed(() => {
   padding: 3px 10px;
   font-size: 12px;
   font-weight: 600;
+  border: 2px solid transparent;
 }
 .claim-support { background: var(--color-support); color: var(--color-support-on); }
 .claim-contradict { background: var(--color-contradict); color: var(--color-contradict-on); }

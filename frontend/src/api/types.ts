@@ -30,11 +30,12 @@ export interface ClaimSpan {
 }
 
 export interface ClaimItem {
+  id?: string
   text: string
   label: ClaimLabel
   span: ClaimSpan
   score: number
-  reason?: string
+  reason?: string | null
 }
 
 export interface AppConfig {
@@ -50,13 +51,27 @@ export interface AppConfig {
   confidenceMin: number
   maxRepairRounds: number
   checkEnabled: boolean
+  rerankEnabled: boolean
+  timeoutSeconds: number
+  supportThreshold?: number
+  contradictSimilarity?: number
+  weightChar?: number
+  weightSemantic?: number
+  weightAnchor?: number
+  maxClaimLength?: number
+  evidenceTopK?: number
+  targetSupportRatio?: number
 }
 
 export interface StatsItem {
   segmentCount: number
+  documents: number
   questionCount: number
   avgLatencyMs: number
   abstainRate: number
+  recent24hQuestions: number
+  lastIndexTime: string
+  mockMode: boolean
 }
 
 export interface AskRequest {
@@ -113,6 +128,11 @@ export interface EvalProgress {
   setId: string
   progress: number
   metrics: MetricRow[]
+  status: 'running' | 'done' | 'failed'
+  stage: string
+  done: number
+  total: number
+  error: string
 }
 
 export interface QuestionDetail {
