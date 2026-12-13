@@ -625,8 +625,10 @@ components:
     KbImportResponse:
       type: object
       properties:
-        added: { type: integer, description: 入库段数 }
-        skipped: { type: integer, description: 跳过段数（重复、过短、字段缺失） }
+        added: { type: integer, description: 本次新增的索引条数（块） }
+        skipped: { type: integer, description: 跳过条数（重复、过短、字段缺失） }
+        segments: { type: integer, description: 导入后的段落总数，与 /api/stats 的 segmentCount 同源；取不到时为 0 }
+        chunks: { type: integer, description: 本次切分出的块数 }
         warnings:
           type: array
           description: 结构化告警，能指出具体行号

@@ -1,0 +1,27 @@
+# 统一换行与文本编码：Windows 检出也按 LF 写回，避免 CRLF/LF 混用把 diff 弄脏
+* text=auto eol=lf
+
+# Java / 前端源码按文本处理
+*.java   text eol=lf
+*.xml    text eol=lf
+*.yml    text eol=lf
+*.yaml   text eol=lf
+*.md     text eol=lf
+*.json   text eol=lf
+*.jsonl  text eol=lf
+*.ts     text eol=lf
+*.vue    text eol=lf
+*.py     text eol=lf
+*.sh     text eol=lf
+
+# 二进制文件不做换行转换
+*.png  binary
+*.jpg  binary
+*.ico  binary
+*.jar  binary
+*.docx binary
+*.pdf  binary
+
+# Windows 批处理必须是 CRLF，否则 cmd 解析可能出错
+*.bat  text eol=crlf
+*.cmd  text eol=crlf

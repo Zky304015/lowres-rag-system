@@ -46,9 +46,32 @@ reports/                      评测结果导出
 2. 用 IDEA 打开本目录，等 Maven 依赖拉完；命令行执行 `mvn spring-boot:run`（需先装 Maven）
 3. 前端 `cd frontend && npm install && npm run dev`
 
+### 语义编码器（可选依赖）
+
+重排的语义相似度由成员2 的双语编码器提供，它调用本机 Python 脚本 `p2_tools/encoder.py`：
+
+- 需要 Python 3.9+ 与 `pip install -r p2_tools/requirements.txt`（numpy / torch / sentence-transformers）。
+- 自检（缺哪个就报哪个，装了才会打印 ok）：
+  `python -c "import numpy, torch, sentence_transformers; print('ok')"`
+  再执行 `python -c "from p2_tools.encoder import BilingualEncoder; print('ok')"` 确认脚本本身可导入。
+- 不可用时会<b>永久降级</b>为字面相似度（中文按二元组、拉丁按词），链路照常跑，但跨语言召回明显变弱。
+  演示前务必先自检，别在答辩现场才发现退化。
+- `p2_tools/*.py` 是成员2 的离线工具与参考实现，后端运行期只用其中的 `encoder.py`，其余脚本不参与主链路。
+
+### 数据与评测集
+
+- `data/raw/demo.jsonl`（本地生成，不入库）是 6 条中/斯瓦希里双语句料，用来演示导入链路。
+- `data/eval/eval_set.jsonl` 是与之配套的 9 题评测集（6 题可答 + 3 题应弃权），
+  `goldSegIds` 写的是索引块 id，与语料同版本；换语料必须同步换评测集，否则指标没有意义。
+- `reports/`、`data/processed/` 不入库：评测报告在本地生成，答辩需要时现场跑一次即可。
+
 ## 规矩
 
 - `main` 只放能演示的版本，`dev` 集成，功能都在 `feature/*`。
 - 每天至少提交一次可运行状态；合并前本模块测试要过。
 - 接口字段增删当天同步，由成员4 更新 `docs/接口契约.md`。
 - 依赖增删只由成员4 改 `pom.xml`，其他人提需求不改文件。
+- `app.mock.enabled` 默认 `false`：默认走真实实现，端口缺失时接口返回 9001 而不是假数据。
+  只有契约测试的隔离态或临时联调才把它置 `true`。
+- `app.integration.enabled` 默认 `true`：五个适配器（`api/port/wiring/`）把 M1–M3 接到端口上；
+  置 `false` 等于"强制只看 mock"，用于验证隔离态。

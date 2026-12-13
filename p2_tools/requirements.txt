@@ -1,0 +1,5 @@
+# 成员2 编码器运行期依赖（仅 p2_tools/encoder.py 被后端调用）
+# 安装：pip install -r p2_tools/requirements.txt
+numpy>=1.24
+torch>=2.0
+sentence-transformers>=2.7

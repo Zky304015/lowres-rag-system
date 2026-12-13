@@ -99,7 +99,7 @@ onMounted(() => void loadStats())
         <p class="muted">{{ uploadProgress < 100 ? `文件上传中 ${uploadProgress}%` : '文件已上传，服务端正在清洗、去重并入库…' }}</p>
       </div>
       <template v-if="importResult">
-        <p class="muted">文件 {{ importResult.file }}：新增 {{ importResult.added }}，跳过 {{ importResult.skipped }}</p>
+        <p class="muted">文件 {{ importResult.file }}：新增索引块 {{ importResult.added }}，跳过 {{ importResult.skipped }}，当前段落 {{ importResult.segments || '—' }}</p>
         <ul v-if="importResult.warnings.length" class="warning-list">
           <li v-for="warning in importResult.warnings" :key="`${warning.line}-${warning.message}`">
             {{ warning.line > 0 ? `第 ${warning.line} 行` : '行号未知' }}：{{ warning.message }}

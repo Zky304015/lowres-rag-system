@@ -31,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(PartialIntegrationTest.RealRetriever.class)
 @TestPropertySource(properties = {
         "app.integration.enabled=false",
+        "app.mock.enabled=true",
         "app.paths.runtime-config=target/test-runtime-config-partial.json",
         "app.paths.reports=target/test-reports-partial",
         "app.paths.eval-set=target/not-exist-eval-set.jsonl"

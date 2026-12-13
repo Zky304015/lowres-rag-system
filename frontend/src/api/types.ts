@@ -107,6 +107,9 @@ export interface KBWarning {
 export interface KBImportResult {
   added: number
   skipped: number
+  // 段落数与块数：看板按段落统计，导入提示按块统计，两者分开显示避免数字打架
+  segments?: number
+  chunks?: number
   warnings: KBWarning[]
   file?: string
 }

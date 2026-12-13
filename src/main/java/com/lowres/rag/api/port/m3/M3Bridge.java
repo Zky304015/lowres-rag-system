@@ -23,6 +23,12 @@ import java.util.Map;
 /**
  * M3 生成+校验的适配桥：让网关不必等 M3 决定用哪种形态。
  * <p>
+ * <b>现状（集成后）：默认不走本类。</b> M3 已由
+ * {@code api/port/wiring/M3GeneratorAdapter} 与 {@code M3CheckerAdapter} 以编译期类型直连，
+ * 这两个 {@code @Component} 会顶掉 {@code PortWiringAutoConfiguration} 里由本类派生的兜底 Bean。
+ * 保留本类只为两种情况：① 有人把 {@code app.integration.enabled} 关掉、又没交真实端口；
+ * ② 换一批只给 {@code answer(...)} 的一体化实现时，不必改网关。改动 M3 接口时不必再维护这里。
+ * <p>
  * M3 的《模块说明》给的是一体化入口 {@code VerifiedAnswerService.answer(question, lang, evidences)}
  * （生成→校验→修正→弃权全包），而网关的端口契约是分段两件事（{@link GeneratorPort}）。
  * 这两种形态不用谁迁就谁，本类在运行期按"实际有哪些方法"自动选路：

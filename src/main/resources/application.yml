@@ -59,7 +59,12 @@ app:
   #   ② M3 只给了一体化 VerifiedAnswerService.answer() → 适配桥自动接成生成+校验两段；
   #   ③ 一个都没交 → 下面 mock=true 走 mock，mock=false 时接口返回 9001 而不是启动失败。
   # mock 只是"没人交的时候用什么"，不是"必须关掉才能用真实实现"；想强制走真实实现再置 false。
+  # 默认走真实实现：五个模块都已实现端口，只有确实一个都没交时才需要临时置 true。
+  # 置 false 且端口缺失时接口返回 9001，而不是静默返回假数据 —— 演示前请勿打开。
   mock:
+    enabled: false
+  # 端口装配总开关：true=优先用真实实现（默认），false=强制走 mock，用于契约测试的隔离态。
+  integration:
     enabled: true
   # 适配桥总开关：默认开。M3 若直接实现 GeneratorPort/CheckerPort，适配桥会自动让开，无需关它；
   # 只有 M3 的类名恰好撞上被识别的名字（VerifiedAnswerService 等）时才需要置 false。

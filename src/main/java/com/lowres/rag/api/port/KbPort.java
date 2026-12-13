@@ -50,16 +50,24 @@ public interface KbPort {
      * 网关侧会优先用 details，details 为空时再把 warnings 解析成结构化（见 KbWarning.parse）。
      * 这样成员1 不必为了配合前端去改自己的返回结构。
      *
-     * @param added    入库段数
-     * @param skipped  跳过段数
+     * @param added    本次新增的索引条数（块）
+     * @param skipped  跳过的条数（重复、过短、字段缺失）
      * @param warnings 告警文本（含行号）
      * @param details  结构化告警，可为空
+     * @param segments 本次入库的段落数（与 /api/stats 的 segmentCount 同口径）
+     * @param chunks   本次切分出的块数（= 新增 + 跳过里的重复项之外的可索引块）
      */
-    record ImportOutcome(int added, int skipped, List<String> warnings, List<KbWarning> details) {
+    record ImportOutcome(int added, int skipped, List<String> warnings, List<KbWarning> details,
+                         int segments, int chunks) {
 
         /** 兼容只返回文本告警的实现 */
         public ImportOutcome(int added, int skipped, List<String> warnings) {
-            this(added, skipped, warnings, List.of());
+            this(added, skipped, warnings, List.of(), 0, 0);
+        }
+
+        /** 兼容尚未区分段落/块的实现：只报索引条数 */
+        public ImportOutcome(int added, int skipped, List<String> warnings, List<KbWarning> details) {
+            this(added, skipped, warnings, details, 0, 0);
         }
 
         /** 统一出口：结构化优先，文本兜底 */

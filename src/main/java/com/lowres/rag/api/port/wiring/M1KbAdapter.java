@@ -83,7 +83,10 @@ public class M1KbAdapter implements KbPort {
             log.info("语料导入完成：{}（{} 段 / {} 块，新增 {}，跳过 {}）",
                     target.getFileName(), result.segments(), result.chunks(),
                     result.added(), result.skipped());
-            return new ImportOutcome(result.added(), result.skipped(), result.warnings(), List.of());
+            // segments 留 0：由 KbController 用 stats() 统一回填，
+            // 保证"导入后段落数"与看板 /api/stats 的 segmentCount 永远同源
+            return new ImportOutcome(result.added(), result.skipped(), result.warnings(), List.of(),
+                    0, result.chunks());
         } catch (IOException e) {
             throw new BizException(ErrorCode.KB_IMPORT_FAILED,
                     "语料落盘或切分失败：" + e.getMessage(), e);

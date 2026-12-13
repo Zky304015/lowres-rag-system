@@ -261,6 +261,8 @@ export const mockApi = {
   importKB: (file: File) => delay(ok<KBImportResult>({
     added: 128,
     skipped: 3,
+    segments: 96,
+    chunks: 128,
     file: file.name,
     warnings: [{ line: 24, message: '目标语字段为空，已跳过' }, { line: 88, message: '重复段落 hash，已跳过' }]
   }), 1200),

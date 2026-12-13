@@ -28,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
         "app.integration.enabled=false",
+        "app.mock.enabled=true",
         "app.paths.runtime-config=target/test-runtime-config-error.json",
         "app.paths.reports=target/test-reports-error",
         "app.paths.eval-set=target/not-exist-eval-set.jsonl"

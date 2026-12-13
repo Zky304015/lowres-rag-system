@@ -345,8 +345,12 @@ public class EvalRunner {
                 boolean lowSupport = variant.check()
                         && !claims.isEmpty()
                         && supportRatio(claims) < config.getDouble("check.supportRatioMin", 0.5);
-                boolean lowScore = bestScore < config.getDouble("check.confidenceMin", 0.45);
-                if (lowScore || lowSupport) {
+                // 阈值卡的是合成置信度，不是重排余弦本身：
+                // bestScore 会被段落长度稀释（实测同一份语料 0.07~0.49），直接比 0.45
+                // 会把"证据正确、断言 support"的题全判成弃权，误拒率虚高到 1.0。
+                double compositeConfidence = 0.5 * bestScore + 0.5 * supportRatio(claims);
+                boolean lowConfidence = compositeConfidence < config.getDouble("check.confidenceMin", 0.45);
+                if (lowConfidence || lowSupport) {
                     abstained = true;
                 }
             }

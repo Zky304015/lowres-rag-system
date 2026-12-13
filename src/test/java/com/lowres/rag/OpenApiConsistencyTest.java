@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 @TestPropertySource(properties = {
         "app.integration.enabled=false",
+        "app.mock.enabled=true",
         "app.paths.runtime-config=target/test-runtime-config-openapi.json",
         "app.paths.reports=target/test-reports-openapi",
         "app.paths.eval-set=target/not-exist-eval-set.jsonl"

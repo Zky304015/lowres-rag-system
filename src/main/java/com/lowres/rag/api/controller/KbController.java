@@ -53,13 +53,27 @@ public class KbController {
             KbPort.ImportOutcome outcome = kb.importCorpus(lang, filename, content);
             List<KbWarning> warnings = outcome.resolvedWarnings();
             tracker.recordImport(outcome.added(), outcome.skipped());
-            return ApiResponse.ok(KbImportResponse.ofStructured(
-                    outcome.added(), outcome.skipped(), warnings, filename));
+            // 索引条数（块）与段落数分开返回：看板按段落，导入提示按块，两个口径都写清楚。
+            // 段落数统一取 stats()，与 /api/stats 同源，避免"新增 3 / 段落 6"这种对不上的数字。
+            int segments = outcome.segments() > 0 ? outcome.segments() : statsSegments();
+            return ApiResponse.ok(KbImportResponse.ofCounts(
+                    outcome.added(), outcome.skipped(), segments, outcome.chunks(),
+                    warnings, filename));
         } catch (BizException e) {
             throw e;
         } catch (Exception e) {
             log.error("语料导入失败", e);
             throw new BizException(ErrorCode.KB_IMPORT_FAILED, "语料导入失败：" + e.getMessage(), e);
+        }
+    }
+
+    /** 导入后取一次统计里的段落数，与 /api/stats 同源；取不到就返回 0，前端会退回索引块数显示 */
+    private int statsSegments() {
+        try {
+            return kb.stats().segments();
+        } catch (Exception e) {
+            log.debug("导入后读取段落数失败：{}", e.getMessage());
+            return 0;
         }
     }
 

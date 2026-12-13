@@ -5,6 +5,7 @@ import com.lowres.rag.api.dto.AskResponse;
 import com.lowres.rag.api.dto.ApiResponse;
 import com.lowres.rag.api.dto.CandidateItem;
 import com.lowres.rag.api.dto.ClaimItem;
+import com.lowres.rag.api.dto.ClaimSpan;
 import com.lowres.rag.api.dto.EvidenceItem;
 import com.lowres.rag.api.port.CheckerPort;
 import com.lowres.rag.api.port.GeneratorPort;
@@ -175,8 +176,24 @@ public class AskController {
         long latency = System.currentTimeMillis() - start;
         metrics.record(latency, abstained);
 
-        // 角标文案：第 i 个对应 rank=i+1 的证据，前端 citations[rank-1] 直接用
+        // 角标文案：第 i 个对应 rank=i+1 的证据，前端 citations[rank-1] 直接用。
+        // 只有被断言真正引用到的证据才给角标，其余位置留空串：
+        // 数组长度保持不变，前端按 rank 取不会错位，同时避免"只引用①却列出①②③④"的假引用。
         List<String> citations = circledList(evidence.size());
+        if (!claims.isEmpty()) {
+            List<String> cited = claims.stream()
+                    .map(ClaimItem::span)
+                    .filter(span -> span != null && span.segId() != null && !span.segId().isBlank())
+                    .map(ClaimSpan::segId)
+                    .toList();
+            if (!cited.isEmpty()) {
+                for (int i = 0; i < evidence.size(); i++) {
+                    if (!cited.contains(evidence.get(i).segId())) {
+                        citations.set(i, "");
+                    }
+                }
+            }
+        }
         List<EvidenceItem> evidenceForHistory = List.copyOf(evidence);
         List<ClaimItem> claimsForHistory = List.copyOf(claims);
         history.append(request.q(), request.lang(), EvalViewBuilder.system(system), answer,
