@@ -48,7 +48,9 @@ public class KbController {
         String filename = file == null ? "" : file.getOriginalFilename();
         long bytes = file == null ? 0L : file.getSize();
         try {
-            KbPort.ImportOutcome outcome = kb.importCorpus(lang, filename, bytes);
+            // 把字节一起传下去：只传长度的话实现方无法落盘，导入会变成空操作
+            byte[] content = file == null ? null : file.getBytes();
+            KbPort.ImportOutcome outcome = kb.importCorpus(lang, filename, content);
             List<KbWarning> warnings = outcome.resolvedWarnings();
             tracker.recordImport(outcome.added(), outcome.skipped());
             return ApiResponse.ok(KbImportResponse.ofStructured(

@@ -27,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
+        "app.integration.enabled=false",
         "app.timeout-seconds=1",
         "app.mock.slow-ms=1500",
         "app.paths.runtime-config=target/test-runtime-config-timeout.json",

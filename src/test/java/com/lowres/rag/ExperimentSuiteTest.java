@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestPropertySource(properties = {
+        "app.integration.enabled=false",
         "app.paths.runtime-config=target/test-runtime-config-suite.json",
         "app.paths.reports=target/test-reports-suite",
         "app.paths.eval-set=target/not-exist-eval-set.jsonl"

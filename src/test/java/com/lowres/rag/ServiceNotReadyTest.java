@@ -23,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
+        "app.integration.enabled=false",
         "app.mock.enabled=false",
         "app.paths.runtime-config=target/test-runtime-config-nomock.json",
         "app.paths.reports=target/test-reports-nomock",

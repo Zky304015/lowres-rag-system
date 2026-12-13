@@ -19,7 +19,7 @@
 ```
 src/main/java/com/lowres/rag/
   LowresRagApplication.java   启动类
-  api/controller/             八个接口（成员4）
+  api/controller/             14 个 HTTP 接口（9 个 POST + 5 个 GET，成员4）
   api/dto/                    请求响应对象（成员4 维护，全员只读）
   api/error/                  统一错误码与异常处理（成员4）
   config/                     配置绑定与 Web 配置（成员4）

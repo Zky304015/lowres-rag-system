@@ -42,7 +42,9 @@ public class ClaimVerifier {
     private static final Pattern NUMBER = Pattern.compile("\\d+(?:\\.\\d+)?");
     private static final Pattern CHINESE_NUMBER = Pattern.compile("[零〇一二三四五六七八九十百千两]{1,6}");
     private static final Pattern LATIN_TOKEN = Pattern.compile("[A-Za-z][A-Za-z0-9\\-']{1,30}");
-    private static final String NEGATIONS = "不没未无非勿莫别";
+    private static final String NEGATIONS = "不没未无勿莫别";
+    /** "非"单独看会误伤"非洲/非常/非法/非政府"等构词，只有后面不接这些字时才当否定。 */
+    private static final String FEI_EXCEPTIONS = "洲常法政营正机贸";
     private static final String CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
     /** 中文数字后紧跟这些字才按数字处理，其余（统一、一般）保持原样。 */
     private static final String MEASURE_UNITS = "月日年天时分秒次个亩公顷吨米厘米斤元度倍人户岁期周号%％";
@@ -182,9 +184,16 @@ public class ClaimVerifier {
         if (text == null) {
             return false;
         }
-        for (char c : text.toCharArray()) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
             if (NEGATIONS.indexOf(c) >= 0) {
                 return true;
+            }
+            if (c == '非') {
+                char next = i + 1 < text.length() ? text.charAt(i + 1) : 0;
+                if (FEI_EXCEPTIONS.indexOf(next) < 0) {
+                    return true;
+                }
             }
         }
         return false;

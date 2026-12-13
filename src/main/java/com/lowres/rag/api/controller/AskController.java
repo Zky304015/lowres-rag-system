@@ -159,9 +159,12 @@ public class AskController {
             // B0 无检索，只认生成侧自己的弃权信号
             abstained = generated.abstained();
         } else {
+            // 用合成置信度（相关度 + 支持比例）卡阈值，而不是直接拿 bestScore 卡：
+            // bestScore 是重排余弦，会被段落长度稀释，与 confidenceMin 不是一个量纲，
+            // 旧写法会把"证据相关但段落较长"的正确回答误判成弃权
             abstained = generated.abstained()
                     || evidence.isEmpty()
-                    || bestScore < confidenceMin
+                    || confidence < confidenceMin
                     || (!claims.isEmpty() && supportRatio < supportRatioMin);
         }
         // 空答案一律按弃权处理：M3 可能只返回空串而不置 abstained 标志，

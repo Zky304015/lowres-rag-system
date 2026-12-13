@@ -20,6 +20,16 @@ public interface KbPort {
 
     ImportOutcome importCorpus(String lang, String filename, long bytes);
 
+    /**
+     * 带内容的导入重载：控制器把上传字节原样传下来，由实现方负责按 UTF-8 落盘。
+     * <p>
+     * 默认实现退化成"只报长度"的老签名，保证既有的 mock 与其他实现不用改；
+     * 真实实现（M1）必须覆盖本方法，否则上传的文件落不了盘。
+     */
+    default ImportOutcome importCorpus(String lang, String filename, byte[] content) {
+        return importCorpus(lang, filename, content == null ? 0L : content.length);
+    }
+
     ReindexOutcome reindex();
 
     /**

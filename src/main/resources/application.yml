@@ -36,16 +36,15 @@ app:
     support-ratio-min: 0.5
     confidence-min: 0.45
     max-repair-rounds: 2
-    # 以下 8 项是 M3 三层校验的可调参数，口径取自 docs/M3-模块说明.md
-    # 成员3 实现时直接注入 CheckTuning 读取，不要另开一份 yml，避免两处配置打架
-    support-threshold: 0.60
-    contradict-similarity: 0.45
-    weight-char: 0.30
-    weight-semantic: 0.50
-    weight-anchor: 0.20
-    max-claim-length: 40
-    evidence-top-k: 5
-    target-support-ratio: 0.60
+    # 以下参数绑定到 CheckSettings，键名必须与字段名一致（weight-char 之类绑不到任何字段，
+    # 写着也不会生效，已按实现字段名改正）
+    support-threshold: 0.55
+    lexical-weight: 0.4
+    semantic-weight: 0.4
+    entity-weight: 0.2
+    gray-low: 0.35
+    gray-high: 0.55
+    number-conflict-strict: true
   paths:
     raw: data/raw
     processed: data/processed

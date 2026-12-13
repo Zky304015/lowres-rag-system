@@ -101,13 +101,15 @@ public class BilingualEncoder {
         }
     }
 
-    /** lexical fallback：每个文本按空白分词，词项出现则 1 否则 0；向量再做 L2 归一化。
-     *  相似度 = Jaccard，保证有界且单调。*/
+    /** lexical fallback：拉丁文按词、中日韩按字二元组切分；向量 L2 归一化，相似度 = 余弦（等价 Jaccard）。
+     *  <p>不能只按空白切：中文没有空格，整句会变成一个 token，查询与候选永远不相等，
+     *  于是所有中文候选恒得 0 分（旧实现的实际后果）。CJK 改切二元组后，
+     *  中文候选才能拿到可比的相似度。</p>*/
     private float[][] lexicalEncode(List<String> texts) {
         List<Map<String, Integer>> bag = new ArrayList<>();
         java.util.Set<String> vocab = new java.util.HashSet<>();
         for (String t : texts) {
-            String[] toks = t.toLowerCase().split("\\s+");
+            List<String> toks = tokenize(t);
             Map<String, Integer> m = new HashMap<>();
             for (String tk : toks) {
                 if (!tk.isEmpty()) {
@@ -132,6 +134,60 @@ public class BilingualEncoder {
             }
         }
         return out;
+    }
+
+    /**
+     * 混合分词：拉丁字母/数字连续段算一个词，CJK 连续段切成"字 + 相邻二元组"。
+     * 二元组是中文在没有分词器时最稳的近似，也保证"乞力马扎罗"与"乞力马扎罗山"有交集。
+     */
+    static List<String> tokenize(String text) {
+        List<String> tokens = new ArrayList<>();
+        if (text == null || text.isEmpty()) {
+            return tokens;
+        }
+        StringBuilder latin = new StringBuilder();
+        StringBuilder cjk = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (isCjk(c)) {
+                flushLatin(latin, tokens);
+                cjk.append(c);
+            } else if (Character.isLetterOrDigit(c)) {
+                flushCjk(cjk, tokens);
+                latin.append(Character.toLowerCase(c));
+            } else {
+                flushLatin(latin, tokens);
+                flushCjk(cjk, tokens);
+            }
+        }
+        flushLatin(latin, tokens);
+        flushCjk(cjk, tokens);
+        return tokens;
+    }
+
+    private static void flushLatin(StringBuilder latin, List<String> tokens) {
+        if (latin.length() > 0) {
+            tokens.add(latin.toString());
+            latin.setLength(0);
+        }
+    }
+
+    private static void flushCjk(StringBuilder cjk, List<String> tokens) {
+        if (cjk.length() == 1) {
+            tokens.add(cjk.toString());
+        } else if (cjk.length() > 1) {
+            for (int i = 0; i + 1 < cjk.length(); i++) {
+                tokens.add(cjk.substring(i, i + 2));
+            }
+        }
+        cjk.setLength(0);
+    }
+
+    private static boolean isCjk(char c) {
+        return (c >= 0x4E00 && c <= 0x9FFF)     // 基本汉字
+                || (c >= 0x3400 && c <= 0x4DBF)  // 扩展 A
+                || (c >= 0x3040 && c <= 0x30FF)  // 日文假名
+                || (c >= 0xAC00 && c <= 0xD7AF); // 韩文
     }
 
     /** 批量余弦相似度：sim[i][j] 为 query i 与 doc j 的相似度 */
