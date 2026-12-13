@@ -20,6 +20,8 @@
   <properties>
     <java.version>17</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- 保留方法参数名：DTO 用 record 定义，Jackson 反序列化依赖参数名 -->
+    <maven.compiler.parameters>true</maven.compiler.parameters>
   </properties>
 
   <dependencies>
