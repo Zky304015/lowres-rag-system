@@ -28,6 +28,28 @@ class MetricsCalculatorTest {
     }
 
     @Test
+    @DisplayName("要点覆盖率：措辞不同但实体要点被覆盖时给高分，EM 仍为 0")
+    void coverageRewardsParaphrase() {
+        List<RunRecord> records = List.of(
+                record("q1", "ours", "坦桑尼亚的首都名叫多多马。", "首都是多多马", true, false,
+                        List.of("a"), List.of("a"), List.of(), 100));
+        MetricsCalculator.Metrics m = calculator.compute(records);
+        assertThat(m.em()).isZero();
+        assertThat(m.f1()).isLessThan(0.8);
+        assertThat(m.answerCoverage()).isGreaterThan(0.5);
+    }
+
+    @Test
+    @DisplayName("要点覆盖率：弃权与空答案计 0")
+    void coverageZeroWhenAbstained() {
+        assertThat(calculator.keyPointCoverage("", "首都是多多马")).isZero();
+        List<RunRecord> records = List.of(
+                record("q1", "ours", "现有资料不足以回答该问题。", "首都是多多马", true, true,
+                        List.of(), List.of("a"), List.of(), 100));
+        assertThat(calculator.compute(records).answerCoverage()).isZero();
+    }
+
+    @Test
     @DisplayName("EM：完全一致算 1，弃权算 0，标点与空格不影响")
     void emMatch() {
         List<RunRecord> records = List.of(

@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import com.lowres.rag.service.check.Answerability;
 import com.lowres.rag.service.check.AssertionSplitter;
 import com.lowres.rag.service.check.CheckReport;
 import com.lowres.rag.service.check.CheckService;
@@ -34,14 +35,37 @@ public class VerifiedAnswerService {
     private final AnswerRepairer repairer;
     private final AssertionSplitter splitter;
     private final CheckSettings settings;
+    /** 实时调参出口，可为 null（单元测试直接构造时退回启动值）。 */
+    private final com.lowres.rag.config.RuntimeConfig config;
 
     public VerifiedAnswerService(AnswerGenerator generator, CheckService checkService,
                                  AnswerRepairer repairer, AssertionSplitter splitter, CheckSettings settings) {
+        this(generator, checkService, repairer, splitter, settings, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public VerifiedAnswerService(AnswerGenerator generator, CheckService checkService,
+                                 AnswerRepairer repairer, AssertionSplitter splitter, CheckSettings settings,
+                                 com.lowres.rag.config.RuntimeConfig config) {
         this.generator = generator;
         this.checkService = checkService;
         this.repairer = repairer;
         this.splitter = splitter;
         this.settings = settings;
+        this.config = config;
+    }
+
+    /** 可答性门槛：设置页改完立即生效。 */
+    private double answerabilityThreshold() {
+        return config == null
+                ? settings.getAnswerabilityThreshold()
+                : config.getDouble("check.answerabilityThreshold", settings.getAnswerabilityThreshold());
+    }
+
+    private double queryCoverageMin() {
+        return config == null
+                ? settings.getQueryCoverageMin()
+                : config.getDouble("check.queryCoverageMin", settings.getQueryCoverageMin());
     }
 
     public AnswerOutcome answer(String question, List<Evidence> evidences) {
@@ -51,6 +75,29 @@ public class VerifiedAnswerService {
     public AnswerOutcome answer(String question, String lang, List<Evidence> evidences) {
         if (evidences == null || evidences.isEmpty()) {
             return AnswerOutcome.abstain("检索结果为空，无法作答", List.of(), 0, "none", List.of());
+        }
+        // 可答性前置判断：证据与问题主题不相关时直接弃权，不浪费生成与校验。
+        // 只看支持率/置信度会漏掉这类情况——无关段落里总能找到几句"被支持"的废话，
+        // 于是"国家足球队叫什么"也会煞有介事地答一段地理知识。
+        double best = evidences.stream().mapToDouble(Evidence::score).max().orElse(0);
+        double min = answerabilityThreshold();
+        if (best < min) {
+            log.info("证据主题相关性不足（最高分 {} < 可答阈值 {}），弃权", round(best), min);
+            return AnswerOutcome.abstain(
+                    String.format("检索证据与问题不相关（相关性 %.2f 低于 %.2f），无法作答", best, min),
+                    List.of(), 0, "none", evidences);
+        }
+        // 主题相近不等于可答：问题中的内容要点必须在同脚本证据里出现足够多的比例。
+        List<String> evidenceTexts = evidences.stream()
+                .flatMap(item -> java.util.stream.Stream.of(item.text(), item.translation()))
+                .toList();
+        Double coverage = Answerability.coverage(question, evidenceTexts);
+        double coverageMin = queryCoverageMin();
+        if (coverage != null && coverage < coverageMin) {
+            log.info("证据未覆盖问题要点（覆盖率 {} < {}），弃权", round(coverage), coverageMin);
+            return AnswerOutcome.abstain(
+                    String.format("证据未覆盖问题要点（覆盖率 %.2f 低于 %.2f），无法作答", coverage, coverageMin),
+                    List.of(), 0, "none", evidences);
         }
         GeneratedAnswer generated = generator.generate(question, lang, evidences);
         if (generated.isEmpty()) {

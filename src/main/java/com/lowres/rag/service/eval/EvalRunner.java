@@ -13,6 +13,7 @@ import com.lowres.rag.api.port.GeneratorPort;
 import com.lowres.rag.api.port.RerankerPort;
 import com.lowres.rag.api.port.RetrieverPort;
 import com.lowres.rag.config.RuntimeConfig;
+import com.lowres.rag.service.check.Answerability;
 import com.lowres.rag.service.eval.model.EvalQuestion;
 import com.lowres.rag.service.eval.model.EvalReport;
 import com.lowres.rag.service.eval.model.EvalSet;
@@ -350,7 +351,16 @@ public class EvalRunner {
                 // 会把"证据正确、断言 support"的题全判成弃权，误拒率虚高到 1.0。
                 double compositeConfidence = 0.5 * bestScore + 0.5 * supportRatio(claims);
                 boolean lowConfidence = compositeConfidence < config.getDouble("check.confidenceMin", 0.45);
-                if (lowConfidence || lowSupport) {
+                // 可答性采用语义分 + 查询要点覆盖率双门槛；跨语言时覆盖率为 null，不参与判定。
+                double answerabilityMin = config.getDouble("check.answerabilityThreshold", 0.30);
+                List<String> evidenceTexts = evidence.stream()
+                        .flatMap(item -> java.util.stream.Stream.of(item.text(), item.translation()))
+                        .toList();
+                Double queryCoverage = Answerability.coverage(q.question(), evidenceTexts);
+                double queryCoverageMin = config.getDouble("check.queryCoverageMin", 0.45);
+                boolean offTopic = !evidence.isEmpty() && (bestScore < answerabilityMin
+                        || queryCoverage != null && queryCoverage < queryCoverageMin);
+                if (offTopic || lowConfidence || lowSupport) {
                     abstained = true;
                 }
             }
@@ -427,8 +437,8 @@ public class EvalRunner {
     }
 
     private void logMetrics(String runId, String label, MetricsCalculator.Metrics m) {
-        log.info("[{}] 题次={} label={} EM={} F1={} 幻觉率={} Recall@5={} nDCG@5={} 误拒率={} P95={}ms",
-                runId, m.samples(), label, m.em(), m.f1(), m.hallucinationRate(),
+        log.info("[{}] 题次={} label={} EM={} F1={} 要点覆盖={} 幻觉率={} Recall@5={} nDCG@5={} 误拒率={} P95={}ms",
+                runId, m.samples(), label, m.em(), m.f1(), m.answerCoverage(), m.hallucinationRate(),
                 m.recallAt5(), m.ndcgAt5(), m.falseRejectRate(), m.p95LatencyMs());
     }
 

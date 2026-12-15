@@ -30,7 +30,7 @@ const resultSystem = ref<'all' | SystemKey>('all')
 const resultLabel = ref<'all' | ClaimLabel>('all')
 const sortAscending = ref(true)
 
-const metricNames = ['EM', 'F1', '幻觉率', 'Recall@5', 'NDCG@5', '误拒率', 'P95延迟']
+const metricNames = ['EM', 'F1', '要点覆盖率', '幻觉率', 'Recall@5', 'NDCG@5', '误拒率', 'P95延迟']
 const headlineNames = ['EM', '幻觉率', 'Recall@5', '误拒率']
 const barRef = ref<HTMLElement | null>(null)
 const radarRef = ref<HTMLElement | null>(null)
@@ -352,7 +352,7 @@ onBeforeUnmount(() => {
           </div>
           <div ref="barRef" class="chart"></div>
         </div>
-        <div class="card"><h3>七指标雷达</h3><div ref="radarRef" class="chart"></div></div>
+        <div class="card"><h3>八指标雷达</h3><div ref="radarRef" class="chart"></div></div>
       </div>
 
       <div class="card">
@@ -440,7 +440,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="card">
-        <h3>四系统 × 七指标汇总表</h3>
+        <h3>四系统 × 八指标汇总表</h3>
         <div class="table-scroll">
           <table class="metric-table">
             <thead><tr><th>指标</th><th v-for="system in systems" :key="system">{{ systemLabel(system) }}</th></tr></thead>

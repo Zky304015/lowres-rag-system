@@ -58,6 +58,7 @@ public class EvalViewBuilder {
             case "ndcgAt5" -> "NDCG@5";
             case "falseRejectRate" -> "误拒率";
             case "p95LatencyMs" -> "P95延迟";
+            case "answerCoverage" -> "要点覆盖率";
             default -> raw;
         };
     }

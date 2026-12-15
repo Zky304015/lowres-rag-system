@@ -183,6 +183,10 @@ public class AppProperties {
         private double supportRatioMin = 0.5;
         /** 置信度下限 τ_abs */
         private double confidenceMin = 0.45;
+        /** 可答性辅助门槛：证据最高分低于该值时直接弃权 */
+        private double answerabilityThreshold = 0.30;
+        /** 查询要点覆盖率下限 */
+        private double queryCoverageMin = 0.45;
         /** 修正回路最大轮数 */
         private int maxRepairRounds = 2;
 
@@ -284,6 +288,22 @@ public class AppProperties {
 
         public void setConfidenceMin(double confidenceMin) {
             this.confidenceMin = confidenceMin;
+        }
+
+        public double getAnswerabilityThreshold() {
+            return answerabilityThreshold;
+        }
+
+        public void setAnswerabilityThreshold(double answerabilityThreshold) {
+            this.answerabilityThreshold = answerabilityThreshold;
+        }
+
+        public double getQueryCoverageMin() {
+            return queryCoverageMin;
+        }
+
+        public void setQueryCoverageMin(double queryCoverageMin) {
+            this.queryCoverageMin = queryCoverageMin;
         }
 
         public int getMaxRepairRounds() {

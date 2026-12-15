@@ -130,7 +130,7 @@ class GatewayResilienceTest {
     // ===== 结论生成：防"报告交上去四个空格子" =====
 
     private MetricsCalculator.Metrics metrics(double em, double f1, double hallu, double recall, double ndcg) {
-        return new MetricsCalculator.Metrics(em, f1, hallu, recall, ndcg, 0.0, 120, 12);
+        return new MetricsCalculator.Metrics(em, f1, hallu, recall, ndcg, 0.0, 120, 0.0, 12);
     }
 
     private Map<String, MetricsCalculator.Metrics> e1Metrics() {

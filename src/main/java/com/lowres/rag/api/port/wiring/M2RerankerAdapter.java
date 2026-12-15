@@ -84,12 +84,16 @@ public class M2RerankerAdapter implements RerankerPort {
         }
         // 有译文时用译文打分：跨语言场景下译文与查询同语，字符重合度才有意义
         List<String> texts = new ArrayList<>(candidates.size());
+        List<Double> recallScores = new ArrayList<>(candidates.size());
         for (CandidateItem c : candidates) {
             String t = c.translation();
             texts.add(t != null && !t.isBlank() ? t : (c.text() == null ? "" : c.text()));
+            recallScores.add(c.score());
         }
+        // 召回分作为重排特征传入：编码器降级（词面匹配）时由它主导排序，
+        // 避免语义分失真把 BM25 命中的正确段落挤出 keepN
         ContrastiveScorer.RerankResult result =
-                scorer.rerank(q == null ? "" : q, texts, threshold, dualRange(), keepN);
+                scorer.rerank(q == null ? "" : q, texts, recallScores, threshold, dualRange(), keepN);
         List<CandidateItem> kept = new ArrayList<>(result.keptIdx.size());
         List<Double> scores = new ArrayList<>(result.keptIdx.size());
         for (int i = 0; i < result.keptIdx.size(); i++) {

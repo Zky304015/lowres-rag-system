@@ -331,10 +331,13 @@ public class BilingualEncoder {
         return null;
     }
 
-    /** lexical fallback：拉丁文按词、中日韩按字二元组切分；向量 L2 归一化，相似度 = 余弦（等价 Jaccard）。
+    /** lexical fallback：拉丁文按词、中日韩按字二元组切分；权重 = (1+ln tf) × IDF，向量 L2 归一化。
      *  <p>不能只按空白切：中文没有空格，整句会变成一个 token，查询与候选永远不相等，
      *  于是所有中文候选恒得 0 分（旧实现的实际后果）。CJK 改切二元组后，
-     *  中文候选才能拿到可比的相似度。</p>*/
+     *  中文候选才能拿到可比的相似度。</p>
+     *  <p>再加 IDF 与亚线性 tf：纯 tf 余弦里"的/是/了"这类高频二元组与重复长句会主导内积，
+     *  短块（往往正是答案所在句）得分被稀释，重排后正确段落反而掉出 keepN。
+     *  IDF 在当前批次内计算——{@link #similarity} 保证查询与候选同批编码，坐标轴一致。</p>*/
     private float[][] lexicalEncode(List<String> texts) {
         List<Map<String, Integer>> bag = new ArrayList<>();
         java.util.Set<String> vocab = new java.util.HashSet<>();
@@ -350,17 +353,26 @@ public class BilingualEncoder {
             bag.add(m);
         }
         List<String> vlist = new ArrayList<>(vocab);
-        float[][] out = new float[texts.size()][vlist.size()];
-        for (int i = 0; i < texts.size(); i++) {
-            Map<String, Integer> m = bag.get(i);
-            float norm = 0f;
-            for (int j = 0; j < vlist.size(); j++) {
-                out[i][j] = m.getOrDefault(vlist.get(j), 0).floatValue();
-                norm += out[i][j] * out[i][j];
+        int n = texts.size();
+        float[][] out = new float[n][vlist.size()];
+        for (int j = 0; j < vlist.size(); j++) {
+            String term = vlist.get(j);
+            int df = 0;
+            for (Map<String, Integer> m : bag) {
+                if (m.containsKey(term)) df++;
             }
+            double idf = Math.log((n + 1.0) / (df + 1.0)) + 1.0;
+            for (int i = 0; i < n; i++) {
+                int tf = bag.get(i).getOrDefault(term, 0);
+                out[i][j] = tf == 0 ? 0f : (float) ((1.0 + Math.log(tf)) * idf);
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            float norm = 0f;
+            for (float v : out[i]) norm += v * v;
             if (norm > 0) {
                 float inv = 1f / (float) Math.sqrt(norm);
-                for (int j = 0; j < vlist.size(); j++) out[i][j] *= inv;
+                for (int j = 0; j < out[i].length; j++) out[i][j] *= inv;
             }
         }
         return out;

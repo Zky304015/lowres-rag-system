@@ -43,6 +43,8 @@ public class RuntimeConfig {
         VALIDATORS.put("generate.temperature", Validator.doubleRange(0.0, 1.0));
         VALIDATORS.put("check.supportRatioMin", Validator.doubleRange(0.0, 1.0));
         VALIDATORS.put("check.confidenceMin", Validator.doubleRange(0.0, 1.0));
+        VALIDATORS.put("check.answerabilityThreshold", Validator.doubleRange(0.0, 1.0));
+        VALIDATORS.put("check.queryCoverageMin", Validator.doubleRange(0.0, 1.0));
         VALIDATORS.put("check.maxRepairRounds", Validator.intRange(0, 3));
         // 以下 8 项供 M3 的三层校验调参：网关只负责受理与落盘，怎么用由 CheckTuning 决定。
         // 放进白名单的意义是"D12 后设置页加个控件就能调"，不必等 M3 再开一套配置入口。
@@ -156,6 +158,8 @@ public class RuntimeConfig {
         values.put("generate.temperature", props.getGenerate().getTemperature());
         values.put("check.supportRatioMin", props.getCheck().getSupportRatioMin());
         values.put("check.confidenceMin", props.getCheck().getConfidenceMin());
+        values.put("check.answerabilityThreshold", props.getCheck().getAnswerabilityThreshold());
+        values.put("check.queryCoverageMin", props.getCheck().getQueryCoverageMin());
         values.put("check.maxRepairRounds", props.getCheck().getMaxRepairRounds());
         values.put("check.supportThreshold", props.getCheck().getSupportThreshold());
         values.put("check.contradictSimilarity", props.getCheck().getContradictSimilarity());

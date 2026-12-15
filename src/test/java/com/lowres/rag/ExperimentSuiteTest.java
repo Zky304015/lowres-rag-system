@@ -64,8 +64,8 @@ class ExperimentSuiteTest {
         ExperimentGroup e1 = group("E1");
         assertThat(e1.metrics()).containsOnlyKeys(EvalRunner.B0, EvalRunner.B1,
                 EvalRunner.B2, EvalRunner.OURS);
-        // 每个变体都要有七项指标
-        assertThat(e1.rows()).hasSize(4 * 7);
+        // 每个变体都要有八项指标（含答案要点覆盖率）
+        assertThat(e1.rows()).hasSize(4 * 8);
     }
 
     @Test

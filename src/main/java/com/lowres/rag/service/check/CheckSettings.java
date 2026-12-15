@@ -20,6 +20,12 @@ public class CheckSettings {
     /** 置信度下限：支持断言平均分低于该值弃权。 */
     private double confidenceMin = 0.45;
 
+    /** 语义相关性辅助门槛：证据最高分低于该值时直接弃权。 */
+    private double answerabilityThreshold = 0.30;
+
+    /** 查询要点覆盖率下限：同脚本证据未覆盖足够的问题要点时直接弃权。 */
+    private double queryCoverageMin = 0.45;
+
     /** 最大修正轮数，防止死循环。 */
     private int maxRepairRounds = 2;
 
@@ -54,6 +60,22 @@ public class CheckSettings {
 
     public void setConfidenceMin(double confidenceMin) {
         this.confidenceMin = confidenceMin;
+    }
+
+    public double getAnswerabilityThreshold() {
+        return answerabilityThreshold;
+    }
+
+    public void setAnswerabilityThreshold(double answerabilityThreshold) {
+        this.answerabilityThreshold = answerabilityThreshold;
+    }
+
+    public double getQueryCoverageMin() {
+        return queryCoverageMin;
+    }
+
+    public void setQueryCoverageMin(double queryCoverageMin) {
+        this.queryCoverageMin = queryCoverageMin;
     }
 
     public int getMaxRepairRounds() {

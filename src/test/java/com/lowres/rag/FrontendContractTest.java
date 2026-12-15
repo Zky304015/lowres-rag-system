@@ -223,11 +223,11 @@ class FrontendContractTest {
         assertThat(statusNode.path("progress").asInt()).isEqualTo(100);
 
         JsonNode metrics = statusNode.path("metrics");
-        assertThat(metrics.size()).isEqualTo(28);
+        assertThat(metrics.size()).isEqualTo(32);
         // 前端 SystemKey 是大写 B，metric 是展示名
         assertThat(metrics.get(0).path("system").asText()).isIn("B0", "B1", "B2", "ours");
         assertThat(metrics.get(0).path("metric").asText()).isIn(
-                "EM", "F1", "幻觉率", "Recall@5", "NDCG@5", "误拒率", "P95延迟");
+                "EM", "F1", "幻觉率", "Recall@5", "NDCG@5", "误拒率", "P95延迟", "要点覆盖率");
     }
 
     @Test
@@ -249,7 +249,7 @@ class FrontendContractTest {
 
         JsonNode data = readData(result);
         assertThat(data.path("questionCount").asInt()).isGreaterThan(0);
-        assertThat(data.path("metrics").size()).isEqualTo(28);
+        assertThat(data.path("metrics").size()).isEqualTo(32);
 
         JsonNode question = data.path("questions").get(0);
         assertThat(question.path("qid").asText()).isNotBlank();

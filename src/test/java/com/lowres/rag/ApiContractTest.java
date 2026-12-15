@@ -225,7 +225,7 @@ class ApiContractTest {
 
         assertThat(statusNode).isNotNull();
         assertThat(statusNode.path("status").asText()).isEqualTo("done");
-        assertThat(statusNode.path("metrics").size()).isEqualTo(28);
+        assertThat(statusNode.path("metrics").size()).isEqualTo(32);
     }
 
     @Test

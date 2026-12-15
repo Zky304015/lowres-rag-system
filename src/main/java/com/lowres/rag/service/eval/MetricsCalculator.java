@@ -40,6 +40,7 @@ public class MetricsCalculator {
      * @param ndcgAt5          前 5 条折损增益
      * @param falseRejectRate  误拒率
      * @param p95LatencyMs     95 分位单题延迟
+     * @param answerCoverage   答案要点覆盖率（金标准要点被答案覆盖的比例，弃权计 0）
      * @param samples          参与统计的题次
      */
     public record Metrics(
@@ -50,13 +51,14 @@ public class MetricsCalculator {
             double ndcgAt5,
             double falseRejectRate,
             double p95LatencyMs,
+            double answerCoverage,
             int samples
     ) {
     }
 
     public Metrics compute(List<RunRecord> records) {
         if (records == null || records.isEmpty()) {
-            return new Metrics(0, 0, 0, 0, 0, 0, 0, 0);
+            return new Metrics(0, 0, 0, 0, 0, 0, 0, 0, 0);
         }
         List<RunRecord> usable = records.stream().filter(r -> !r.failed()).toList();
         List<RunRecord> answerable = usable.stream().filter(RunRecord::answerable).toList();
@@ -85,10 +87,16 @@ public class MetricsCalculator {
 
         double p95 = p95(usable.stream().map(RunRecord::latencyMs).toList());
 
+        // 要点覆盖率与 F1 同口径（可答题、弃权计 0），但只问"金标准的要点有没有被说到"，
+        // 不惩罚措辞差异：接入真实模型前生成是抽取式拼接，字面 F1 趋近 0，
+        // 单靠 F1 会把"内容对、措辞不同"的答案误判成完全没答对。
+        double coverage = average(answerable, r -> r.abstained() ? 0.0
+                : keyPointCoverage(r.answer(), r.goldAnswer()));
+
         return new Metrics(
                 round4(em), round4(f1), round4(hallucination),
                 round4(recall), round4(ndcg), round4(falseReject),
-                round1(p95), usable.size()
+                round1(p95), round4(coverage), usable.size()
         );
     }
 
@@ -103,6 +111,7 @@ public class MetricsCalculator {
             rows.add(new MetricRow(system, "ndcgAt5", m.ndcgAt5()));
             rows.add(new MetricRow(system, "falseRejectRate", m.falseRejectRate()));
             rows.add(new MetricRow(system, "p95LatencyMs", m.p95LatencyMs()));
+            rows.add(new MetricRow(system, "answerCoverage", m.answerCoverage()));
         });
         return rows;
     }
@@ -176,6 +185,77 @@ public class MetricsCalculator {
         double precision = (double) overlap / a.length();
         double recall = (double) overlap / g.length();
         return 2 * precision * recall / (precision + recall);
+    }
+
+    /** 要点覆盖率：金标准答案的内容词/二元组中，有多少在答案里出现。 */
+    double keyPointCoverage(String answer, String gold) {
+        java.util.Set<String> points = keyPoints(gold);
+        if (points.isEmpty()) {
+            return 0.0;
+        }
+        String a = normalize(answer);
+        if (a.isEmpty()) {
+            return 0.0;
+        }
+        long hit = points.stream().filter(a::contains).count();
+        return (double) hit / points.size();
+    }
+
+    /** 常见虚词：它们组成的二元组不算"要点"。 */
+    private static final java.util.Set<String> STOP = java.util.Set.of(
+            "的", "是", "在", "和", "与", "及", "或", "有", "为", "了", "其", "之", "也", "都",
+            "一个", "位于", "主要", "包括", "可以", "因为", "所以", "但是", "以及", "对于",
+            "这个", "那个", "我们", "他们", "它们", "什么", "哪些", "如何", "怎么");
+
+    /**
+     * 抽取金标准答案的要点：拉丁字母/数字连续段成词，中文连续段切二元组。
+     * 单字与虚词不计——"多多马"这种实体词才会产生有效的覆盖信号。
+     */
+    static java.util.Set<String> keyPoints(String gold) {
+        java.util.Set<String> points = new java.util.LinkedHashSet<>();
+        if (gold == null || gold.isEmpty()) {
+            return points;
+        }
+        StringBuilder latin = new StringBuilder();
+        StringBuilder cjk = new StringBuilder();
+        for (int i = 0; i <= gold.length(); i++) {
+            char c = i < gold.length() ? gold.charAt(i) : ' ';
+            if (c >= 0x4E00 && c <= 0x9FFF) {
+                if (latin.length() > 0) {
+                    addPoint(points, latin.toString());
+                    latin.setLength(0);
+                }
+                cjk.append(c);
+            } else if (Character.isLetterOrDigit(c)) {
+                if (cjk.length() > 0) {
+                    addCjkPoints(points, cjk);
+                }
+                latin.append(Character.toLowerCase(c));
+            } else {
+                if (latin.length() > 0) {
+                    addPoint(points, latin.toString());
+                    latin.setLength(0);
+                }
+                if (cjk.length() > 0) {
+                    addCjkPoints(points, cjk);
+                }
+            }
+        }
+        return points;
+    }
+
+    private static void addCjkPoints(java.util.Set<String> points, StringBuilder cjk) {
+        for (int i = 0; i + 1 < cjk.length(); i++) {
+            addPoint(points, cjk.substring(i, i + 2));
+        }
+        cjk.setLength(0);
+    }
+
+    private static void addPoint(java.util.Set<String> points, String token) {
+        String t = token.toLowerCase();
+        if (t.length() >= 2 && !STOP.contains(t)) {
+            points.add(t);
+        }
     }
 
     /** P95：升序后取 95 分位，n=1 时返回该值 */
