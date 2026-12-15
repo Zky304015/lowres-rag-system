@@ -106,7 +106,13 @@ public class HybridRetriever {
         List<ScoredSegment> lexical = bm25Weight == 0 ? List.of() : bm25Index.search(query, topK);
         List<ScoredSegment> dense = vectorWeight == 0 ? List.of() : vectorIndex.search(query, topK);
         Map<String, Double> lexicalScores = normalize(lexical);
-        Map<String, Double> denseScores = normalize(dense);
+        // 向量路保留原始余弦，不做按最大值归一化：
+        // 归一化会把"这一路里最像的那条"强行抬到 1.0，哪怕它的绝对余弦只有 0.05，
+        // 乘上 0.6 权重后仍压过 BM25 命中度 1.0 的条目，导致字面完全匹配的段落排在噪声后面。
+        Map<String, Double> denseScores = new HashMap<>();
+        for (ScoredSegment scored : dense) {
+            denseScores.put(scored.segment().segId(), Math.max(0.0, Math.min(1.0, scored.score())));
+        }
         Set<String> candidateIds = new LinkedHashSet<>();
         candidateIds.addAll(lexicalScores.keySet());
         candidateIds.addAll(denseScores.keySet());

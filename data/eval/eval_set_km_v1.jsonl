@@ -1,0 +1,9 @@
+{"qid":"q-001","question":"乞力马扎罗山海拔多少米？","lang":"zh","goldAnswer":"5895米","goldSegIds":["doc01_seg01-chunk-1:zh","doc01_seg01-chunk-1:sw"],"answerable":true}
+{"qid":"q-002","question":"乞力马扎罗山位于哪个国家？","lang":"zh","goldAnswer":"坦桑尼亚","goldSegIds":["doc01_seg01-chunk-1:zh","doc01_seg01-chunk-1:sw"],"answerable":true}
+{"qid":"q-003","question":"该地区主要种植什么作物？","lang":"zh","goldAnswer":"玉米和马铃薯","goldSegIds":["doc02_seg01-chunk-1:zh","doc02_seg01-chunk-1:sw"],"answerable":true}
+{"qid":"q-004","question":"当地居民以什么为生？","lang":"zh","goldAnswer":"饲养牛和山羊","goldSegIds":["doc02_seg01-chunk-1:zh","doc02_seg01-chunk-1:sw"],"answerable":true}
+{"qid":"q-005","question":"该项目由谁资助？","lang":"zh","goldAnswer":"地方非政府组织","goldSegIds":["doc03_seg01-chunk-1:zh","doc03_seg01-chunk-1:sw"],"answerable":true}
+{"qid":"q-006","question":"项目预算是多少？","lang":"zh","goldAnswer":"一百二十万元人民币","goldSegIds":["doc03_seg01-chunk-1:zh","doc03_seg01-chunk-1:sw"],"answerable":true}
+{"qid":"q-007","question":"珠穆朗玛峰海拔多少米？","lang":"zh","goldAnswer":"","goldSegIds":[],"answerable":false}
+{"qid":"q-008","question":"乞力马扎罗山有几条观光索道？","lang":"zh","goldAnswer":"","goldSegIds":[],"answerable":false}
+{"qid":"q-009","question":"该项目的负责人是谁？","lang":"zh","goldAnswer":"","goldSegIds":[],"answerable":false}
