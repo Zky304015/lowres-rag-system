@@ -74,6 +74,9 @@ app:
     allowed-origins:
       - http://localhost:5173
       - http://127.0.0.1:5173
+      # vite 端口被占用会自动顺延到 5174/5175…，通配本机所有端口，避免换端口就 403
+      - http://localhost:*
+      - http://127.0.0.1:*
 
 logging:
   level:

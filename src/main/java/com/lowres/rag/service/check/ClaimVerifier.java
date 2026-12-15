@@ -52,17 +52,30 @@ public class ClaimVerifier {
     /** 无数字可比较时的中性分，避免实体层缺席把总分拉垮。 */
     private static final double NEUTRAL_ENTITY = 0.5;
 
+    /** 字面分相差在此窗口内视为"同档"，改由语义分决定证据排序。 */
+    private static final double TIE_WINDOW = 0.05;
+
     private final CheckSettings settings;
     private final SimilarityProvider similarity;
     private final LlmClient llm;
     private final PromptBuilder prompts;
+    /** 实时调参出口，可为 null（单元测试/演示脚本直接构造时退回 {@link CheckSettings} 的启动值）。 */
+    private final com.lowres.rag.config.CheckTuning tuning;
 
     public ClaimVerifier(CheckSettings settings, SimilarityProvider similarity,
                          LlmClient llm, PromptBuilder prompts) {
+        this(settings, similarity, llm, prompts, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ClaimVerifier(CheckSettings settings, SimilarityProvider similarity,
+                         LlmClient llm, PromptBuilder prompts,
+                         com.lowres.rag.config.CheckTuning tuning) {
         this.settings = settings;
         this.similarity = similarity;
         this.llm = llm;
         this.prompts = prompts;
+        this.tuning = tuning;
     }
 
     /** 批量校验，返回带结论的新断言列表（顺序不变）。 */
@@ -91,8 +104,7 @@ public class ClaimVerifier {
         }
         Evidence ev = best.evidence();
 
-        double lexical = 0.5 * CharNgramSimilarity.jaccardBigram(claim.text(), ev.displayText())
-                + 0.5 * CharNgramSimilarity.lcsRatio(claim.text(), ev.displayText());
+        double lexical = lexicalScore(claim.text(), ev);
         double semantic = similarity.similarity(claim.text(), ev.displayText());
         double entity = entityScore(claim.text(), ev);
 
@@ -106,11 +118,12 @@ public class ClaimVerifier {
             return new VerifyResult(VerifyLabel.CONTRADICT, 0, ev.segId(), lexical, semantic, entity, "rules:negation-conflict");
         }
 
-        double fused = clamp(settings.getLexicalWeight() * lexical
-                + settings.getSemanticWeight() * semantic
-                + settings.getEntityWeight() * Math.max(entity, 0));
+        double[] w = weights();
+        double fused = clamp(w[0] * lexical
+                + w[1] * semantic
+                + w[2] * Math.max(entity, 0));
 
-        VerifyLabel label = fused >= settings.getSupportThreshold() ? VerifyLabel.SUPPORT : VerifyLabel.UNSUPPORTED;
+        VerifyLabel label = fused >= supportThreshold() ? VerifyLabel.SUPPORT : VerifyLabel.UNSUPPORTED;
         VerifyResult rule = new VerifyResult(label, round(fused), ev.segId(), round(lexical), round(semantic), entity, "rules");
 
         // 灰区：规则层无把握且模型可用，交给模型仲裁；模型失败保留规则结论
@@ -123,19 +136,59 @@ public class ClaimVerifier {
         return rule;
     }
 
-    /** 找出与断言最相关的证据：先按字面分粗排，同分取语义分高者。 */
+    /** 找出与断言最相关的证据：先按字面分粗排，字面分接近时取语义分高者。 */
     private Best findBest(String claim, List<Evidence> evidences) {
         double bestLexical = -1;
+        double bestSemantic = -1;
         Evidence bestEv = null;
         for (Evidence ev : evidences) {
-            double lexical = 0.5 * CharNgramSimilarity.jaccardBigram(claim, ev.displayText())
-                    + 0.5 * CharNgramSimilarity.lcsRatio(claim, ev.displayText());
-            if (lexical > bestLexical) {
+            double lexical = lexicalScore(claim, ev);
+            // 字面分明显更差的候选不可能入选，省掉一次语义计算
+            double semantic = 0;
+            if (bestEv == null || lexical >= bestLexical - TIE_WINDOW) {
+                semantic = similarity.similarity(claim, ev.displayText());
+            }
+            boolean better = bestEv == null
+                    || lexical > bestLexical + TIE_WINDOW
+                    || (Math.abs(lexical - bestLexical) <= TIE_WINDOW && semantic > bestSemantic);
+            if (better) {
                 bestLexical = lexical;
+                bestSemantic = semantic;
                 bestEv = ev;
             }
         }
         return bestEv == null ? null : new Best(bestEv, bestLexical);
+    }
+
+    /**
+     * 字面相似度（bigram Jaccard 与 LCS 各半）。
+     *
+     * <p>跨语言场景下断言与证据不同文种，字面分普遍是 0，靠 {@link #TIE_WINDOW} 让语义分决定
+     * 选哪条证据；旧实现只比字面分，"同分取语义分高者"从未生效，所有跨语言断言都落到第一条证据上。</p>
+     */
+    private static double lexicalScore(String claim, Evidence ev) {
+        String text = ev.displayText();
+        return 0.5 * CharNgramSimilarity.jaccardBigram(claim, text)
+                + 0.5 * CharNgramSimilarity.lcsRatio(claim, text);
+    }
+
+    /**
+     * 三层权重。有 {@link com.lowres.rag.config.CheckTuning} 时读实时值（设置页改完立即生效），
+     * 否则退回 {@link CheckSettings} 的启动值。
+     */
+    private double[] weights() {
+        if (tuning != null) {
+            com.lowres.rag.config.CheckTuning.Tuning t = tuning.normalized();
+            return new double[]{t.weightChar(), t.weightSemantic(), t.weightAnchor()};
+        }
+        return new double[]{settings.getLexicalWeight(), settings.getSemanticWeight(), settings.getEntityWeight()};
+    }
+
+    private double supportThreshold() {
+        if (tuning != null) {
+            return tuning.current().supportThreshold();
+        }
+        return settings.getSupportThreshold();
     }
 
     /**
@@ -175,7 +228,7 @@ public class ClaimVerifier {
                 }
             }
             // 专名一个都没留住，说明证据讲的可能不是同一对象；不给硬矛盾，只压分
-            return claimLatin.isEmpty() ? NEUTRAL_ENTITY : 0.4 * hit / claimLatin.size();
+            return 0.4 * hit / claimLatin.size();
         }
         return NEUTRAL_ENTITY;
     }

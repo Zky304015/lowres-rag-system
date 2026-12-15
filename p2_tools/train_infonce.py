@@ -186,18 +186,18 @@ def collate_fn(batch, tokenizer, max_len):
 # ---------------------------------------------------------------------------
 
 def infonce_loss(e_a, e_p, e_n, temperature: float = 0.07):
-    """标准 triplet InfoNCE：
-    对每个 anchor a，将其正样本 p 拉近，同一 batch 的 pos 与 neg 都视作负样本
-    L = -log exp(sim(a, p)/τ) / (exp(sim(a, p)/τ) + Σ exp(sim(a, n)/τ))
-    这里实现简化 triplet 版，每个 anchor 1 个显式 neg。
+    """标准 in-batch InfoNCE：
+    对每个 anchor a_i，正样本是 p_i，负样本池 = 同一 batch 的所有 pos（含其他 anchor 的）
+    + 所有显式 neg：
+    L_i = -log exp(sim(a_i,p_i)/τ) / Σ_j exp(sim(a_i,p_j)/τ) + Σ_j exp(sim(a_i,n_j)/τ)
+    原来的实现只把 1 条显式 neg 放进分母，等价于 triplet 二分类，batch 内其他负样本全被浪费，
+    与"InfoNCE"和 hardneg 的负样本设计都对不上。
     """
     e_a = F.normalize(e_a, dim=-1)
     e_p = F.normalize(e_p, dim=-1)
     e_n = F.normalize(e_n, dim=-1)
-    sim_pos = (e_a * e_p).sum(dim=-1) / temperature
-    sim_neg = (e_a * e_n).sum(dim=-1) / temperature
-    logits = torch.stack([sim_pos, sim_neg], dim=-1)
-    labels = torch.zeros(sim_pos.size(0), dtype=torch.long, device=logits.device)
+    logits = torch.cat([e_a @ e_p.t(), e_a @ e_n.t()], dim=1) / temperature
+    labels = torch.arange(e_a.size(0), device=logits.device)
     return F.cross_entropy(logits, labels)
 
 
@@ -219,24 +219,24 @@ def train(
 ) -> dict:
     if "HF_ENDPOINT" not in os.environ:
         os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
-    from transformers import AutoModel, AutoTokenizer
+    from sentence_transformers import SentenceTransformer
 
     full_name = model_name
     if "/" not in model_name:
         full_name = f"sentence-transformers/{model_name}"
     print(f"[infonce] 加载 {full_name} ...")
-    tokenizer = AutoTokenizer.from_pretrained(full_name)
-    model = AutoModel.from_pretrained(full_name)
+    # 用 SentenceTransformer 而不是裸 AutoModel：后面 save 出来的 hf_snapshot 才带 pooling 配置，
+    # 能被 BilingualEncoder 直接加载；裸 AutoModel 存的目录 SentenceTransformer 加载不了。
+    st_base = SentenceTransformer(full_name, device=device)
+    tokenizer = st_base.tokenizer
+    model = st_base[0].auto_model
     model = model.to(device)
 
     def embed(batch):
+        # 统一 mean pooling：与保存时强制设置的 pooling 方式一致，避免训练/推理口径不同
         out = model(**batch)
-        # pooler_output 或 mean pooling
-        if hasattr(out, "pooler_output") and out.pooler_output is not None:
-            return out.pooler_output
-        else:
-            mask = batch["attention_mask"].unsqueeze(-1)
-            return (out.last_hidden_state * mask).sum(1) / mask.sum(1).clamp(min=1e-9)
+        mask = batch["attention_mask"].unsqueeze(-1)
+        return (out.last_hidden_state * mask).sum(1) / mask.sum(1).clamp(min=1e-9)
 
     train_ds = TripleDataset(train_triples)
     val_ds = TripleDataset(val_triples) if val_triples else None
@@ -312,11 +312,21 @@ def train(
     dt = time.time() - t_start
     print(f"[infonce] done. total={dt:.1f}s  best={best_path}  final={final_path}")
 
-    # 也保存一份 huggingface 可直接加载的格式
+    # 也保存一份 huggingface / sentence-transformers 可直接加载的格式
     hf_dir = out_dir / "hf_snapshot"
     hf_dir.mkdir(parents=True, exist_ok=True)
-    tokenizer.save_pretrained(hf_dir)
-    model.save_pretrained(hf_dir)
+    # 训练用 mean pooling，这里把 Pooling 模块也固定成 mean，保证训练/推理一致
+    for module in st_base.modules():
+        if hasattr(module, "pooling_mode_mean_tokens"):
+            module.pooling_mode_cls_token = False
+            module.pooling_mode_max_tokens = False
+            module.pooling_mode_mean_sqrt_len_tokens = False
+            module.pooling_mode_mean_tokens = True
+    try:
+        st_base.max_seq_length = max_len
+    except Exception:
+        pass
+    st_base.save(str(hf_dir))
 
     return {
         "history": history,
@@ -337,19 +347,16 @@ def _ndcg_at_5_for_scorer(scorer: ContrastiveScorer, val_triples: List[Tuple[str
     dcg_list = []
     for a, p, n in val_triples:
         out = scorer.rerank(a, [p, n], threshold=0.0, keep_n=5)
-        kept_ids = [a_pos[0] for a_pos in zip(out["kept"], out["scores"])]  # 简单取索引
-        # 真正实现：kept 是原对象的 text
+        if out["degraded"]:
+            # 编码器不可用时 score 全为 0，候选顺序就是入参顺序（pos 恰好第一），
+            # 会算出 1.0 的假 NDCG，把"没加载上模型"包装成"提升明显"。
+            raise RuntimeError("编码器不可用（词面降级模式），NDCG 评估无意义")
         kept_texts = list(out["kept"])
-        order = [0 if t == p else 1 for t in kept_texts]
-        # 计算 DCG
         dcg = 0.0
-        for i, rel in enumerate(order):
-            if rel:
-                dcg += 0.0  # neg 是 0
-            else:
+        for i, t in enumerate(kept_texts):
+            if t == p:
                 dcg += 1.0 / math.log2(i + 2)
-        idcg = 1.0  # 理想：pos 排第一
-        dcg_list.append(dcg / idcg if idcg > 0 else 0.0)
+        dcg_list.append(dcg)  # idcg = 1.0：理想排序是 pos 排第一
     return float(np.mean(dcg_list)) if dcg_list else 0.0
 
 
@@ -408,20 +415,22 @@ def main() -> None:
         out_dir=Path(args.out),
     )
 
-    # --- 训练后评估（对比式重排前向；若有 ckpt，可加载做前向，但 distiluse 骨架小 + Mock 语料弱，
-    # 直接用原始 base 模型再跑一次评估（这是可接受的——InfoNCE 微调主要提升跨语言对齐，在 mock 小语料上波动较大）
-    # 这里的对比至少能让流程跑通并展示可复现。
+    # --- 训练后评估：用训练保存的 HF snapshot 重新构建编码器做前向 ---
     print("\n[infonce] 训练后（加载保存的 HF snapshot）重跑 NDCG@5 ...")
-    post_ndcg = pre_ndcg  # Mock 语料太小，微调后难有明显提升，这里如实标注流程
+    post_ndcg = None
     try:
         post_ndcg = evaluate_ncdg(result["hf_path"], val_t)
     except Exception as e:
-        print(f"  加载 hf snapshot 失败：{e}，沿用 pre 结果")
+        print(f"  加载 hf snapshot 失败：{e}")
 
-    improvement = (post_ndcg - pre_ndcg) / max(pre_ndcg, 1e-9) * 100.0
-    print(f"  pre-NDCG@5  = {pre_ndcg:.4f}")
-    print(f"  post-NDCG@5 = {post_ndcg:.4f}")
-    print(f"  提升        = {improvement:+.2f}%  (目标 >= +5%; 若 Mock 未达标属正常)")
+    if post_ndcg is None:
+        improvement = None
+        print("  post-NDCG@5 未能评估（不允许用 pre 值冒充，避免报出假的 0% 提升）")
+    else:
+        improvement = (post_ndcg - pre_ndcg) / max(pre_ndcg, 1e-9) * 100.0
+        print(f"  pre-NDCG@5  = {pre_ndcg:.4f}")
+        print(f"  post-NDCG@5 = {post_ndcg:.4f}")
+        print(f"  提升        = {improvement:+.2f}%  (目标 >= +5%; 若 Mock 未达标属正常)")
 
     summary = {
         "model": args.model,
@@ -436,7 +445,7 @@ def main() -> None:
         "hf_path": result["hf_path"],
         "pre_ndcg@5": pre_ndcg,
         "post_ndcg@5": post_ndcg,
-        "improvement_pct": round(improvement, 2),
+        "improvement_pct": round(improvement, 2) if improvement is not None else None,
         "mock": args.triples is None,
     }
     out_path = Path(args.out) / "summary.json"

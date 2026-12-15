@@ -27,6 +27,14 @@ def _stable_order_sort(scores: np.ndarray) -> np.ndarray:
     return np.argsort(-scores, kind="mergesort")
 
 
+def _is_cjk(ch: str) -> bool:
+    o = ord(ch)
+    return (0x4E00 <= o <= 0x9FFF       # 基本汉字
+            or 0x3400 <= o <= 0x4DBF   # 扩展 A
+            or 0x3040 <= o <= 0x30FF   # 日文假名
+            or 0xAC00 <= o <= 0xD7AF)  # 韩文
+
+
 class ContrastiveScorer:
     def __init__(
         self,
@@ -76,32 +84,38 @@ class ContrastiveScorer:
         query: str,
         candidates: List[Any],
         text_getter=lambda x: x if isinstance(x, str) else getattr(x, "text", str(x)),
-        threshold: Optional[float] = None,
+        threshold: Optional[Any] = None,
         keep_n: Optional[int] = None,
+        fill: bool = True,
     ) -> Dict[str, Any]:
-        """返回 {kept: List[原对象], scores: List[float], threshold: float, degraded: bool}
+        """返回 {kept: List[原对象], scores: List[float], threshold, degraded, all_scores, all_order}
 
         保留策略：
-        - dual_threshold=(t_low, t_high) 时：>=t_high 全留；t_low<=.<t_high 最多 2 条；<t_low 丢弃
-          最终条数限制在 [1, keep_n]
-        - 单阈值时：>= threshold 全留；不足则按分数顺序补齐 keep_n 条
+        - 传入 (t_low, t_high) 或构造时给了 dual_threshold：>=t_high 全留；t_low<=s<t_high 最多 2 条；
+          <t_low 丢弃；最终条数限制在 [1, keep_n]
+        - 单阈值：>= threshold 全留；不足则按分数顺序补齐 keep_n 条
+        - fill=False：不强制保留 top1、也不补足 keep_n，只返回真正过阈值的候选
+          （阈值校准必须用这个模式，否则每条 query 恒返回 keep_n 条，阈值完全不起作用）
         """
         if candidates is None:
             candidates = []
         cands = list(candidates)
-        threshold = threshold if threshold is not None else self.threshold
+        if threshold is None:
+            threshold = self.dual_threshold if self.dual_threshold is not None else self.threshold
         keep_n = keep_n if keep_n is not None else self.keep_n
 
         if len(cands) == 0:
-            return {"kept": [], "scores": [], "threshold": threshold, "degraded": False}
+            return {"kept": [], "scores": [], "threshold": threshold, "degraded": False,
+                    "all_scores": [], "all_order": []}
 
         texts = [text_getter(c) for c in cands]
         scores = self.score(query, texts)
         order = _stable_order_sort(scores)
 
-        use_dual = self.dual_threshold is not None and isinstance(threshold, tuple)
-        if use_dual:
-            t_low, t_high = threshold
+        is_dual = isinstance(threshold, (tuple, list)) and len(threshold) == 2
+        if is_dual:
+            # (t_low, t_high) 顺序写反只会让"中间档"永不命中，这里统一纠正
+            t_low, t_high = sorted(float(x) for x in threshold)
             kept_idx = []
             mid_idx = []
             for i in order:
@@ -113,17 +127,20 @@ class ContrastiveScorer:
                 else:
                     break
             kept_idx.extend(mid_idx[:2])
-            if len(kept_idx) == 0:
+            if len(kept_idx) == 0 and fill:
                 kept_idx = [int(order[0])]
             if len(kept_idx) > keep_n:
                 kept_idx = kept_idx[:keep_n]
         else:
-            thr = float(threshold) if not isinstance(threshold, tuple) else float(threshold[0])
+            thr = float(threshold[0] if isinstance(threshold, (tuple, list)) else threshold)
             kept_idx = [int(i) for i in order if float(scores[i]) >= thr]
-            if len(kept_idx) == 0:
+            if fill and len(kept_idx) == 0:
                 kept_idx = [int(order[0])]
-            if len(kept_idx) < min(keep_n, len(cands)):
+            if fill and len(kept_idx) < min(keep_n, len(cands)):
+                # 只补真正有正向相似度的候选：0 分噪声补进证据等于让"过滤低质量结果"失效
                 for i in order:
+                    if float(scores[i]) <= 0.0:
+                        continue
                     if int(i) not in kept_idx:
                         kept_idx.append(int(i))
                     if len(kept_idx) >= keep_n:
@@ -146,13 +163,51 @@ class ContrastiveScorer:
 
     # ---------- fallback ----------
     @staticmethod
-    def _lexical_score(query: str, cands: List[str]) -> np.ndarray:
-        q = set(query.lower().split())
+    def _tokenize(text: str) -> List[str]:
+        """拉丁按词、CJK 按"字 + 相邻二元组"切分，与 Java 侧 BilingualEncoder.tokenize 一致。
+
+        只按空白切时中文整句会变成一个 token，query 与候选永远不相等，所有中文候选恒得 0 分
+        （旧实现的实际后果）。
+        """
+        tokens: List[str] = []
+        latin: List[str] = []
+        cjk: List[str] = []
+
+        def flush_latin():
+            if latin:
+                tokens.append("".join(latin))
+                latin.clear()
+
+        def flush_cjk():
+            if len(cjk) == 1:
+                tokens.append(cjk[0])
+            elif len(cjk) > 1:
+                for i in range(len(cjk) - 1):
+                    tokens.append(cjk[i] + cjk[i + 1])
+            cjk.clear()
+
+        for ch in text:
+            if _is_cjk(ch):
+                flush_latin()
+                cjk.append(ch)
+            elif ch.isalnum():
+                flush_cjk()
+                latin.append(ch.lower())
+            else:
+                flush_latin()
+                flush_cjk()
+        flush_latin()
+        flush_cjk()
+        return tokens
+
+    @classmethod
+    def _lexical_score(cls, query: str, cands: List[str]) -> np.ndarray:
+        q = set(cls._tokenize(query))
         out = np.zeros(len(cands), dtype=np.float32)
         if not q:
             return out
         for i, c in enumerate(cands):
-            cs = set(c.lower().split())
+            cs = set(cls._tokenize(c))
             if not cs:
                 continue
             out[i] = float(len(q & cs)) / float(len(q | cs))
@@ -215,9 +270,9 @@ def main() -> None:
     for t, s in zip(out["kept"], out["scores"]):
         print(f"    [{s:.3f}] {t}")
 
-    # 4) dual threshold demo
-    out2 = scorer.rerank(q, cands, threshold=(0.6, 0.4))
-    print(f"\nDUAL-THRESHOLD (0.6,0.4) kept={len(out2['kept'])}")
+    # 4) dual threshold demo（顺序是 (t_low, t_high)）
+    out2 = scorer.rerank(q, cands, threshold=(0.4, 0.6))
+    print(f"\nDUAL-THRESHOLD (0.4,0.6) kept={len(out2['kept'])}")
     for t, s in zip(out2["kept"], out2["scores"]):
         print(f"    [{s:.3f}] {t}")
 

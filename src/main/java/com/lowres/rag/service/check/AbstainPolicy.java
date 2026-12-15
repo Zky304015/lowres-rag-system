@@ -20,9 +20,30 @@ import org.springframework.stereotype.Component;
 public class AbstainPolicy {
 
     private final CheckSettings settings;
+    /** 实时调参出口，可为 null（单元测试/演示脚本直接构造时退回启动值）。 */
+    private final com.lowres.rag.config.RuntimeConfig config;
 
     public AbstainPolicy(CheckSettings settings) {
+        this(settings, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AbstainPolicy(CheckSettings settings, com.lowres.rag.config.RuntimeConfig config) {
         this.settings = settings;
+        this.config = config;
+    }
+
+    /** 支持率下限：设置页改完立即生效，未注入 RuntimeConfig 时用启动值。 */
+    private double supportRatioMin() {
+        return config == null
+                ? settings.getSupportRatioMin()
+                : config.getDouble("check.supportRatioMin", settings.getSupportRatioMin());
+    }
+
+    private double confidenceMin() {
+        return config == null
+                ? settings.getConfidenceMin()
+                : config.getDouble("check.confidenceMin", settings.getConfidenceMin());
     }
 
     /** 仅按支持率与置信度判断（调用方已保证证据非空）。 */
@@ -49,14 +70,16 @@ public class AbstainPolicy {
         double ratio = (double) supported / total;
         double confidence = supported == 0 ? 0 : scoreSum / supported;
 
-        if (ratio < settings.getSupportRatioMin()) {
+        double ratioMin = supportRatioMin();
+        double confMin = confidenceMin();
+        if (ratio < ratioMin) {
             return new Decision(true,
-                    String.format("证据支持率 %.0f%% 低于下限 %.0f%%", ratio * 100, settings.getSupportRatioMin() * 100),
+                    String.format("证据支持率 %.0f%% 低于下限 %.0f%%", ratio * 100, ratioMin * 100),
                     ratio, confidence);
         }
-        if (confidence < settings.getConfidenceMin()) {
+        if (confidence < confMin) {
             return new Decision(true,
-                    String.format("支持断言平均置信度 %.2f 低于下限 %.2f", confidence, settings.getConfidenceMin()),
+                    String.format("支持断言平均置信度 %.2f 低于下限 %.2f", confidence, confMin),
                     ratio, confidence);
         }
         return new Decision(false, "", ratio, confidence);

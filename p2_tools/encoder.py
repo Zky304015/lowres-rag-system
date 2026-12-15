@@ -92,13 +92,18 @@ class BilingualEncoder:
         use_hf_mirror: bool = True,
     ):
         if model_name not in _MODEL_REGISTRY:
-            raise ValueError(f"unknown model {model_name}, pick from {list(_MODEL_REGISTRY.keys())}")
+            # 允许加载本地训练产物（train_infonce.py 存出的 hf_snapshot）。
+            # 只认注册表里的名字时，训练后的 NDCG 评估加载 checkpoint 会抛 ValueError，
+            # 被上层 except 吞掉后静默退回词面降级，评估数字完全不可信。
+            if not Path(model_name).exists():
+                raise ValueError(f"unknown model {model_name}, pick from {list(_MODEL_REGISTRY.keys())} or a local path")
 
         self.model_name = model_name
         self.normalize = normalize
         self.batch_size = batch_size
         self.max_length = max_length
-        self.meta = _MODEL_REGISTRY[model_name]
+        self.meta = dict(_MODEL_REGISTRY.get(
+            model_name, {"dim": None, "desc": "local checkpoint", "source": model_name}))
 
         hw = detect_hardware()
         self.device = device or ("cuda" if hw["cuda_available"] else "cpu")
@@ -117,18 +122,31 @@ class BilingualEncoder:
             m = SentenceTransformer(self.model_name, device=self.device)
         except Exception as e:
             print(f"[encoder] CUDA load failed ({e}), fallback to cpu", flush=True)
-            m = SentenceTransformer(self.model_name, device="cpu")
             self.device = "cpu"
+            try:
+                m = SentenceTransformer(self.model_name, device="cpu")
+            except Exception as e2:
+                # 镜像不可达时 transformers 仍会去远端校验分词器元数据，报的是
+                # "Unrecognized processing class"，其实本地缓存是完整的；
+                # 只走在线加载会让语义编码器白白降级成词面匹配，这里用缓存离线重试一次。
+                print(f"[encoder] 在线加载失败（{e2}），改用本地缓存离线加载", flush=True)
+                m = SentenceTransformer(self.model_name, device="cpu", local_files_only=True)
         try:
             m.max_seq_length = self.max_length
         except Exception:
             pass
-        print(f"[encoder] dim={self.get_dim()}, device={self.device}", flush=True)
+        try:
+            self.meta["dim"] = int(m.get_sentence_embedding_dimension())
+        except Exception:
+            pass
+        print(f"[encoder] dim={self.meta.get('dim')}, device={self.device}", flush=True)
         return m
 
     # ---------- API ----------
     def get_dim(self) -> int:
-        return int(self.meta["dim"])
+        if self.meta.get("dim"):
+            return int(self.meta["dim"])
+        return int(self._model.get_sentence_embedding_dimension())
 
     def encode(
         self,
@@ -159,7 +177,7 @@ class BilingualEncoder:
         return emb.astype(np.float32)
 
     def similarity(self, a: Union[str, Iterable[str]], b: Union[str, Iterable[str]]) -> np.ndarray:
-        """批量余弦相似度矩阵 (|a|, |b|)；当输入已是同长度单条时返回标量"""
+        """批量余弦相似度矩阵 (|a|, |b|)；单条输入返回 (1, 1) 矩阵，不是标量"""
         ea = self.encode(a)
         eb = self.encode(b)
         sim = ea @ eb.T

@@ -99,6 +99,9 @@ def _evaluate_single(scorer: ContrastiveScorer, query: str, cands: List[Dict[str
         text_getter=lambda x: x["text"],
         threshold=thr,
         keep_n=keep_n,
+        # 校准时必须关掉"补齐 keep_n"，否则每条 query 恒返回 keep_n 条，
+        # 不同阈值的 precision/recall/保留率完全一样，整张校准表都没有意义
+        fill=False,
     )
     kept_ids = [c["id"] for c in out["kept"]]
     total_gold = len(gold_ids)

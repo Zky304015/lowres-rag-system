@@ -5,6 +5,8 @@ import com.lowres.rag.api.port.GeneratorPort;
 import com.lowres.rag.service.check.Claim;
 import com.lowres.rag.service.generate.AnswerOutcome;
 import com.lowres.rag.service.generate.Evidence;
+import com.lowres.rag.service.generate.LlmClient;
+import com.lowres.rag.service.generate.PromptBuilder;
 import com.lowres.rag.service.generate.VerifiedAnswerService;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -23,14 +25,23 @@ import org.springframework.stereotype.Component;
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "app.integration", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class M3GeneratorAdapter implements GeneratorPort {
 
-    private final VerifiedAnswerService service;
+    private static final String B0 = "b0";
 
-    public M3GeneratorAdapter(VerifiedAnswerService service) {
+    private final VerifiedAnswerService service;
+    private final LlmClient llm;
+    private final PromptBuilder prompts;
+
+    public M3GeneratorAdapter(VerifiedAnswerService service, LlmClient llm, PromptBuilder prompts) {
         this.service = service;
+        this.llm = llm;
+        this.prompts = prompts;
     }
 
     @Override
     public GeneratedAnswer generate(String q, String lang, List<EvidenceItem> evidence, String system) {
+        if ((evidence == null || evidence.isEmpty()) && B0.equalsIgnoreCase(system)) {
+            return parametric(q, lang);
+        }
         List<Evidence> evidences = toEvidence(evidence);
         AnswerOutcome outcome = service.answer(q, lang == null ? "" : lang, evidences);
         List<Integer> citations = citations(outcome, evidence);
@@ -39,6 +50,23 @@ public class M3GeneratorAdapter implements GeneratorPort {
             return new GeneratedAnswer("", citations, confidence, false, true);
         }
         return new GeneratedAnswer(outcome.answer(), citations, confidence, false, false);
+    }
+
+    /**
+     * B0 基线：不给任何检索证据，只凭模型参数知识作答（{@link GeneratorPort} 的约定）。
+     *
+     * <p>旧实现把空证据直接交给 {@link VerifiedAnswerService}，而后者"无证据即弃权"，
+     * 于是真实模型路径下 B0 恒弃权，主对比里的"原生 LLM"一行全是 0，对照组形同虚设。</p>
+     */
+    private GeneratedAnswer parametric(String q, String lang) {
+        if (!llm.available()) {
+            // 没配模型时无法真正做参数知识作答，如实标记弃权
+            return new GeneratedAnswer("", List.of(), 0, true, true);
+        }
+        PromptBuilder.PromptBundle prompt = prompts.buildParametric(q, lang == null ? "" : lang);
+        return llm.chat(prompt.system(), prompt.user())
+                .map(text -> new GeneratedAnswer(text, List.of(), 0, false, false))
+                .orElseGet(() -> new GeneratedAnswer("", List.of(), 0, true, true));
     }
 
     /** 网关 DTO → M3 领域对象；字段顺序与 {@link Evidence} 的 record 定义一致。 */

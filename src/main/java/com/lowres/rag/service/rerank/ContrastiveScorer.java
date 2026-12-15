@@ -8,7 +8,7 @@ import java.util.Objects;
 
 /**
  * 对比式打分与重排：
- *  - 单阈值：score >= thr 全留；不足按顺序补齐 keepN
+ *  - 单阈值：score >= thr 全留；不足则按分数顺序补至 keepN（只补 >0 的候选，0 分噪声不补）
  *  - 双阈值：>=tHigh 全留；tLow~tHigh 之间最多 2 条；<tLow 丢弃；最终 1~keepN 条
  *  - 空输入返回空；异常 / 超时降级为原始顺序并标记 degraded
  */
@@ -53,8 +53,21 @@ public class ContrastiveScorer {
     }
 
     public RerankResult rerank(String query, List<String> candidates) {
+        return rerank(query, candidates, this.threshold, this.dualThreshold, this.keepN);
+    }
+
+    /**
+     * 按调用方给定的阈值重排。
+     *
+     * <p>阈值/保留条数做成入参而不是只读构造时的值，重排口才能按运行期配置（GET/PUT /api/config）
+     * 实时调整；{@code dual == null} 或长度不为 2 时按单阈值 {@code single} 处理。</p>
+     */
+    public RerankResult rerank(String query, List<String> candidates, double single, double[] dual, int keepN) {
+        int keep = Math.max(1, keepN);
+        boolean dualMode = dual != null && dual.length == 2;
         RerankResult res = new RerankResult();
-        res.threshold = this.threshold;
+        // 双阈值对外只暴露"必须留下"的高阈值，避免前端把 tLow 误当保留线
+        res.threshold = dualMode ? Math.max(dual[0], dual[1]) : single;
         res.degraded = false;
         res.keptIdx = new ArrayList<>();
         res.scores = new ArrayList<>();
@@ -66,7 +79,7 @@ public class ContrastiveScorer {
             scores = score(query, candidates);
         } catch (Exception e) {
             res.degraded = true;
-            int take = Math.min(keepN, candidates.size());
+            int take = Math.min(keep, candidates.size());
             for (int i = 0; i < take; i++) {
                 res.keptIdx.add(i);
                 res.scores.add(0f);
@@ -79,9 +92,10 @@ public class ContrastiveScorer {
         Arrays.sort(order, (a, b) -> Float.compare(scores[b], scores[a]));
 
         List<Integer> kept;
-        if (dualThreshold != null && dualThreshold.length == 2) {
-            double tLow = dualThreshold[0];
-            double tHigh = dualThreshold[1];
+        if (dualMode) {
+            // 顺序写反只会让"中间档"永不命中，这里统一纠正
+            double tLow = Math.min(dual[0], dual[1]);
+            double tHigh = Math.max(dual[0], dual[1]);
             List<Integer> high = new ArrayList<>();
             List<Integer> mid = new ArrayList<>();
             for (int i : order) {
@@ -93,15 +107,17 @@ public class ContrastiveScorer {
             kept = new ArrayList<>(high);
             for (int k = 0; k < Math.min(2, mid.size()); k++) kept.add(mid.get(k));
             if (kept.isEmpty()) kept.add(order[0]);
-            if (kept.size() > keepN) kept = kept.subList(0, keepN);
+            if (kept.size() > keep) kept = new ArrayList<>(kept.subList(0, keep));
         } else {
             kept = new ArrayList<>();
-            for (int i : order) if (scores[i] >= threshold) kept.add(i);
+            for (int i : order) if (scores[i] >= single) kept.add(i);
             if (kept.isEmpty()) kept.add(order[0]);
-            if (kept.size() < Math.min(keepN, candidates.size())) {
+            // 只补真正有正向相似度的候选：把 0 分噪声补进证据等于让"过滤低质量结果"失效
+            if (kept.size() < Math.min(keep, candidates.size())) {
                 for (int i : order) {
+                    if (scores[i] <= 0f) continue;
                     if (!kept.contains(i)) kept.add(i);
-                    if (kept.size() >= keepN) break;
+                    if (kept.size() >= keep) break;
                 }
             }
         }

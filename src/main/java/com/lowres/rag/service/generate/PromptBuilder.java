@@ -62,6 +62,21 @@ public class PromptBuilder {
         return new PromptBundle(system, user, evidences);
     }
 
+    /**
+     * 组装 B0 基线（无检索、纯参数知识）的作答提示。
+     *
+     * <p>与 {@link #build} 的区别只有一个：【证据】块为空，并且明确允许模型使用自身知识。
+     * 它同时承担“原生 LLM”对照组的提示，所以此处显式说明不引用角标。</p>
+     */
+    public PromptBundle buildParametric(String question, String lang) {
+        Sections sections = split(DEFAULT_PARAM_TEMPLATE, DEFAULT_PARAM_TEMPLATE);
+        String system = fill(sections.system(), "lang", lang);
+        String user = sections.user()
+                .replace("{{question}}", question == null ? "" : question)
+                .replace("{{lang}}", lang == null ? "" : lang);
+        return new PromptBundle(system, user, List.of());
+    }
+
     /** 第 index 条证据的角标，index 从 1 开始；越界时返回方括号编号。 */
     public static String citation(int index) {
         if (index >= 1 && index <= CIRCLED.length()) {
@@ -158,6 +173,15 @@ public class PromptBuilder {
 
             【证据】
             {{evidence}}
+            """;
+
+    private static final String DEFAULT_PARAM_TEMPLATE = """
+            [SYSTEM]
+            你是低资源语言问答助手。本次作答必须使用 {{lang}}。
+            1. 本次不提供任何检索证据，请只依据你自己的参数知识作答。
+            2. 直接给出结论，不要输出角标，也不要输出“证据不足”之类的说明。
+            ---USER---
+            【问题】{{question}}
             """;
 
     private static final String DEFAULT_VERIFY_TEMPLATE = """

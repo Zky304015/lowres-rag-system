@@ -1,13 +1,22 @@
 package com.lowres.rag.service.rerank;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -15,22 +24,64 @@ import java.util.stream.Collectors;
  * 不依赖 pom.xml 中的 onnxruntime 或 python4j，保证独立可运行。
  *
  * 桥接方式：
- *   ProcessBuilder 调用 p2env 下的 python，输出 embedding JSON（列向量拼接的 L2 norm 结果）。
- *   若 python 不可用 / encoder.py 缺失 / 运行超时，则切换到 lexical fallback。
+ *   优先复用常驻编码进程 encoder_server.py（逐行 JSON）：Python 侧导入 torch /
+ *   sentence-transformers 要 20s 以上，每次请求都起新进程必然超时；
+ *   常驻进程不可用时退回一次性 ProcessBuilder + encoder.py 调用；
+ *   两者都不可用才切换词面降级。
  */
 public class BilingualEncoder {
 
+    private static final Logger log = LoggerFactory.getLogger(BilingualEncoder.class);
+
+    private static final int MAX_FAILS_BEFORE_FALLBACK = 3;
+
+    private static final ExecutorService IO = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "bilingual-encoder-io");
+        t.setDaemon(true);
+        return t;
+    });
+
     private final String pythonCmd;
     private final String encoderPy;
+    private final String encoderServerPy;
+    /** 常驻编码进程（模型只加载一次）。 */
+    private Process worker;
+    private BufferedWriter workerIn;
+    private BufferedReader workerOut;
+    private final Object workerLock = new Object();
     private volatile boolean fallbackMode = false;
+    /** 连续失败次数：模型首次加载/下载可能超时，一次超时就永久降级会让语义检索彻底失效。 */
+    private volatile int failStreak = 0;
 
     public BilingualEncoder() {
-        this("python", "p2_tools/encoder.py");
+        this("python", "p2_tools/encoder.py", "p2_tools/encoder_server.py", false);
     }
 
     public BilingualEncoder(String pythonCmd, String encoderPy) {
+        this(pythonCmd, encoderPy, "p2_tools/encoder_server.py", false);
+    }
+
+    /**
+     * @param warmup 是否在后台预热编码进程（服务启动时用，避免首个请求承担 ~30s 冷启动）
+     */
+    public BilingualEncoder(String pythonCmd, String encoderPy, String encoderServerPy, boolean warmup) {
         this.pythonCmd = pythonCmd;
         this.encoderPy = encoderPy;
+        this.encoderServerPy = encoderServerPy;
+        Runtime.getRuntime().addShutdownHook(new Thread(this::closeWorker, "bilingual-encoder-shutdown"));
+        if (warmup) {
+            Thread t = new Thread(this::warmup, "bilingual-encoder-warmup");
+            t.setDaemon(true);
+            t.start();
+        }
+    }
+
+    private void warmup() {
+        long t0 = System.currentTimeMillis();
+        float[][] r = encode(List.of("预热文本 warmup"), 180_000);
+        if (r.length > 0) {
+            log.info("语义编码进程预热完成，用时 {}ms（fallback={}）", System.currentTimeMillis() - t0, fallbackMode);
+        }
     }
 
     public boolean isFallback() {
@@ -42,17 +93,154 @@ public class BilingualEncoder {
         if (texts == null || texts.isEmpty()) {
             return new float[0][];
         }
-        texts = texts.stream().map(s -> s == null ? "" : s).collect(Collectors.toList());
+        // 换行会被 stdin 协议当成两条文本，先压平
+        texts = texts.stream()
+                .map(s -> s == null ? "" : s.replace('\n', ' ').replace('\r', ' '))
+                .collect(Collectors.toList());
 
         if (!fallbackMode) {
-            float[][] res = tryPython(texts, timeoutMs);
-            if (res != null) return res;
-            fallbackMode = true;
+            float[][] res = new File(encoderServerPy).exists()
+                    ? tryWorker(texts, timeoutMs)
+                    : tryPython(texts, timeoutMs);
+            if (res != null) {
+                failStreak = 0;
+                return res;
+            }
+            if (++failStreak >= MAX_FAILS_BEFORE_FALLBACK) {
+                fallbackMode = true;
+                log.warn("语义编码器连续 {} 次不可用，切换到词面降级（重启进程后重试）", failStreak);
+            }
         }
         return lexicalEncode(texts);
     }
 
+    private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER =
+            new com.fasterxml.jackson.databind.ObjectMapper();
+
+    /**
+     * 常驻编码进程：一次加载模型，之后每批编码只需几十毫秒。
+     * 任一环节失败都返回 null，由调用方决定是否计一次失败。
+     */
+    private float[][] tryWorker(List<String> texts, int timeoutMs) {
+        synchronized (workerLock) {
+            if (!ensureWorker(timeoutMs)) {
+                return null;
+            }
+            try {
+                workerIn.write(MAPPER.writeValueAsString(Map.of("texts", texts)));
+                workerIn.write('\n');
+                workerIn.flush();
+
+                final BufferedReader out = workerOut;
+                String line = IO.submit(out::readLine)
+                        .get(Math.max(500, timeoutMs), TimeUnit.MILLISECONDS);
+                if (line == null) {
+                    closeWorker();
+                    return null;
+                }
+                com.fasterxml.jackson.databind.JsonNode node = MAPPER.readTree(line);
+                if (!node.path("ok").asBoolean(false)) {
+                    log.warn("编码进程返回错误：{}", node.path("error").asText(""));
+                    return null;
+                }
+                com.fasterxml.jackson.databind.JsonNode emb = node.path("emb");
+                if (!emb.isArray() || emb.size() != texts.size()) {
+                    return null;
+                }
+                float[][] res = new float[emb.size()][];
+                for (int i = 0; i < emb.size(); i++) {
+                    com.fasterxml.jackson.databind.JsonNode row = emb.get(i);
+                    float[] r = new float[row.size()];
+                    for (int j = 0; j < row.size(); j++) {
+                        r[j] = (float) row.get(j).asDouble();
+                    }
+                    res[i] = r;
+                }
+                return res;
+            } catch (java.util.concurrent.TimeoutException e) {
+                // 读响应超时后流已错位，必须杀掉进程重来，否则后续响应会串包
+                log.warn("编码进程响应超时（{}ms），重启编码进程", timeoutMs);
+                closeWorker();
+                return null;
+            } catch (Exception e) {
+                closeWorker();
+                return null;
+            }
+        }
+    }
+
+    /** 启动/复用常驻进程；返回前已经消费掉 ready 行。 */
+    private boolean ensureWorker(int timeoutMs) {
+        if (worker != null && worker.isAlive()) {
+            return true;
+        }
+        try {
+            ProcessBuilder pb = new ProcessBuilder(pythonCmd, "-u", encoderServerPy);
+            // stderr 单独继承到控制台，避免脏数据混进 JSON 协议
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+            worker = pb.start();
+            workerIn = new BufferedWriter(new OutputStreamWriter(worker.getOutputStream(), StandardCharsets.UTF_8));
+            workerOut = new BufferedReader(new InputStreamReader(worker.getInputStream(), StandardCharsets.UTF_8));
+
+            final BufferedReader out = workerOut;
+            long deadline = System.currentTimeMillis() + Math.max(30_000, timeoutMs);
+            while (true) {
+                long remain = deadline - System.currentTimeMillis();
+                if (remain <= 0) {
+                    closeWorker();
+                    return false;
+                }
+                String line = IO.submit(out::readLine).get(remain, TimeUnit.MILLISECONDS);
+                if (line == null) {
+                    closeWorker();
+                    return false;
+                }
+                String trimmed = line.trim();
+                if (!trimmed.startsWith("{")) {
+                    continue; // 跳过模型加载日志等非协议行
+                }
+                try {
+                    if (MAPPER.readTree(trimmed).path("ready").asBoolean(false)) {
+                        log.info("语义编码进程已就绪：{}", trimmed);
+                        return true;
+                    }
+                } catch (Exception ignored) {
+                    // 不是 JSON，继续等
+                }
+            }
+        } catch (Exception e) {
+            log.warn("语义编码进程启动失败：{}", e.toString());
+            closeWorker();
+            return false;
+        }
+    }
+
+    private void closeWorker() {
+        try {
+            if (workerIn != null) {
+                workerIn.close();
+            }
+        } catch (IOException ignored) {
+            // 进程可能已退出
+        }
+        try {
+            if (workerOut != null) {
+                workerOut.close();
+            }
+        } catch (IOException ignored) {
+            // 进程可能已退出
+        }
+        if (worker != null) {
+            worker.destroyForcibly();
+        }
+        worker = null;
+        workerIn = null;
+        workerOut = null;
+    }
+
     private float[][] tryPython(List<String> texts, int timeoutMs) {
+        Process p = null;
+        StringBuilder sb = new StringBuilder();
         try {
             File py = new File(encoderPy);
             if (!py.exists()) return null;
@@ -69,25 +257,46 @@ public class BilingualEncoder {
 
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);
-            Process p = pb.start();
-            try (var writer = p.getOutputStream()) {
+            p = pb.start();
+            final Process proc = p;
+
+            // 边跑边读：先 waitFor 再读会在输出超过管道缓冲时死锁
+            Thread reader = new Thread(() -> {
+                try (BufferedReader br = new BufferedReader(
+                        new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        synchronized (sb) {
+                            sb.append(line).append('\n');
+                        }
+                    }
+                } catch (IOException ignored) {
+                    // 进程被强杀时读线程自然结束
+                }
+            }, "bilingual-encoder-reader");
+            reader.setDaemon(true);
+            reader.start();
+
+            try (java.io.OutputStream writer = p.getOutputStream()) {
                 for (String t : texts) {
-                    writer.write((t == null ? "" : t).getBytes(StandardCharsets.UTF_8));
+                    writer.write(t.getBytes(StandardCharsets.UTF_8));
                     writer.write('\n');
                 }
             }
-            p.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) sb.append(line);
+
+            if (!p.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                p.destroyForcibly();
+                return null;
             }
-            int idx = sb.indexOf("[");
-            if (idx < 0) return null;
-            String json = sb.substring(idx);
-            Object parsed = new com.fasterxml.jackson.databind.ObjectMapper().readValue(json, Object.class);
+            reader.join(1000L);
+            if (p.exitValue() != 0) return null;
+
+            String json = lastJsonArrayLine(sb.toString());
+            if (json == null) return null;
+            Object parsed = MAPPER.readValue(json, Object.class);
             @SuppressWarnings("unchecked")
             List<List<Number>> matrix = (List<List<Number>>) parsed;
+            if (matrix == null || matrix.size() != texts.size()) return null;
             float[][] out = new float[matrix.size()][];
             for (int i = 0; i < matrix.size(); i++) {
                 List<Number> row = matrix.get(i);
@@ -97,8 +306,29 @@ public class BilingualEncoder {
             }
             return out;
         } catch (Exception e) {
+            if (p != null) p.destroyForcibly();
             return null;
         }
+    }
+
+    /**
+     * encoder.py 会先往 stdout 打 "[encoder] loading ..." 这类日志（stderr 也被重定向进来），
+     * 所以不能从第一个 '[' 开始截取——那样会把日志前缀拼进 JSON 导致解析必然失败，
+     * 编码器就永久降级成词面匹配。这里从最后一行往前找，返回第一条真正能解析的 JSON 数组。
+     */
+    private static String lastJsonArrayLine(String output) {
+        String[] lines = output.split("\n");
+        for (int i = lines.length - 1; i >= 0; i--) {
+            String line = lines[i].trim();
+            if (!line.startsWith("[")) continue;
+            try {
+                MAPPER.readTree(line);
+                return line;
+            } catch (Exception ignored) {
+                // 不是 JSON（比如日志行），继续往前找
+            }
+        }
+        return null;
     }
 
     /** lexical fallback：拉丁文按词、中日韩按字二元组切分；向量 L2 归一化，相似度 = 余弦（等价 Jaccard）。
@@ -192,12 +422,24 @@ public class BilingualEncoder {
 
     /** 批量余弦相似度：sim[i][j] 为 query i 与 doc j 的相似度 */
     public float[][] similarity(List<String> queries, List<String> docs, int timeoutMs) {
-        float[][] qe = encode(queries, timeoutMs);
-        float[][] de = encode(docs, timeoutMs);
-        float[][] sim = new float[qe.length][de.length];
-        for (int i = 0; i < qe.length; i++) {
-            for (int j = 0; j < de.length; j++) {
-                sim[i][j] = dot(qe[i], de[j]);
+        int qn = queries == null ? 0 : queries.size();
+        int dn = docs == null ? 0 : docs.size();
+        float[][] sim = new float[qn][dn];
+        if (qn == 0 || dn == 0) {
+            return sim;
+        }
+        // 必须一次编码：词面降级模式下的向量只在同一次调用内共享词表，
+        // 分两次 encode 会得到两套不同的坐标轴，点积毫无意义（旧实现的实际后果）。
+        List<String> all = new ArrayList<>(qn + dn);
+        all.addAll(queries);
+        all.addAll(docs);
+        float[][] emb = encode(all, timeoutMs);
+        if (emb.length != all.size()) {
+            return sim;
+        }
+        for (int i = 0; i < qn; i++) {
+            for (int j = 0; j < dn; j++) {
+                sim[i][j] = dot(emb[i], emb[qn + j]);
             }
         }
         return sim;
