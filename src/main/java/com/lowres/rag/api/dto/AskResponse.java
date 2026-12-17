@@ -13,9 +13,11 @@ import java.util.List;
  * @param evidence   证据列表，rank 从 1 开始，与答案角标 ①②③ 对应
  * @param claims     断言列表（校验关闭时为空，前端显示"待校验"）
  * @param confidence 置信度 0—1，= 0.5 * 最高重排分 + 0.5 * 支持断言占比
- * @param abstained  是否弃权
- * @param degraded   是否降级（超时或模块异常）
- * @param latencyMs  端到端耗时
+ * @param abstained     是否弃权
+ * @param degraded      是否降级（超时或模块异常）
+ * @param latencyMs     端到端耗时
+ * @param abstainReason 弃权原因分级标签；非弃权时为 null。取值见 {@code classifyAbstainReason}：
+ *                      无检索证据 / 模型侧不可答 / 生成内容为空 / 支持率不足 / 综合置信度偏低
  */
 public record AskResponse(
         String answer,
@@ -25,6 +27,7 @@ public record AskResponse(
         double confidence,
         boolean abstained,
         boolean degraded,
-        long latencyMs
+        long latencyMs,
+        String abstainReason
 ) {
 }

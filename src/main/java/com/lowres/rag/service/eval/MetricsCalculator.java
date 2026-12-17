@@ -135,9 +135,16 @@ public class MetricsCalculator {
         if (gold.isEmpty()) {
             return 0.0;
         }
-        TreeSet<String> top = new TreeSet<>(evidence.subList(0, Math.min(k, evidence.size())));
-        long hit = gold.stream().filter(top::contains).count();
-        return (double) hit / gold.size();
+        java.util.Set<String> goldKeys = goldKeys(gold);
+        if (goldKeys.isEmpty()) {
+            return 0.0;
+        }
+        List<String> top = evidence.subList(0, Math.min(k, evidence.size())).stream()
+                .map(MetricsCalculator::segKey)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        long hit = goldKeys.stream().filter(top::contains).count();
+        return (double) hit / goldKeys.size();
     }
 
     /** nDCG@k：二值相关性，按证据顺序折损 */
@@ -145,19 +152,52 @@ public class MetricsCalculator {
         if (gold.isEmpty()) {
             return 0.0;
         }
+        java.util.Set<String> goldKeys = goldKeys(gold);
+        if (goldKeys.isEmpty()) {
+            return 0.0;
+        }
         double dcg = 0.0;
         int limit = Math.min(k, evidence.size());
         for (int i = 0; i < limit; i++) {
-            if (gold.contains(evidence.get(i))) {
+            if (goldKeys.contains(segKey(evidence.get(i)))) {
                 dcg += 1.0 / (Math.log(i + 2) / Math.log(2));
             }
         }
         double idcg = 0.0;
-        int ideal = Math.min(k, gold.size());
+        int ideal = Math.min(k, goldKeys.size());
         for (int i = 0; i < ideal; i++) {
             idcg += 1.0 / (Math.log(i + 2) / Math.log(2));
         }
         return idcg == 0 ? 0.0 : Math.min(1.0, dcg / idcg);
+    }
+
+    /** 金标准段落主键集合（去重、归一化） */
+    private static java.util.Set<String> goldKeys(List<String> gold) {
+        java.util.Set<String> keys = new TreeSet<>();
+        for (String g : gold) {
+            String key = segKey(g);
+            if (!key.isEmpty()) {
+                keys.add(key);
+            }
+        }
+        return keys;
+    }
+
+    /**
+     * 归一化段落主键：剥离语种后缀（:zh / :sw）与分块后缀（-chunk-N）。
+     * 证据索引里的 id 形如 {@code doc11_seg01-chunk-1:zh}，评测集金标准形如
+     * {@code doc11_seg01:zh}，两者指向同一段落，按主键对齐才能正确统计召回。
+     */
+    static String segKey(String id) {
+        if (id == null || id.isBlank()) {
+            return "";
+        }
+        String s = id.trim();
+        int colon = s.indexOf(':');
+        if (colon >= 0) {
+            s = s.substring(0, colon);
+        }
+        return s.replaceAll("-chunk-\\d+$", "");
     }
 
     /** 字符级 F1：中文按单字切分，去标点与空白 */

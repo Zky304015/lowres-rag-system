@@ -1,16 +1,50 @@
-{"qid": "q-101", "question": "坦桑尼亚的国土总面积是多少平方公里？", "lang": "zh", "goldAnswer": "947303平方公里", "goldSegIds": ["doc11_seg01-chunk-1:zh", "doc11_seg01-chunk-1:sw"], "answerable": true}
-{"qid": "q-102", "question": "坦桑尼亚的首都是哪座城市？", "lang": "zh", "goldAnswer": "多多马", "goldSegIds": ["doc11_seg01-chunk-1:zh", "doc11_seg01-chunk-1:sw"], "answerable": true}
-{"qid": "q-103", "question": "乞力马扎罗山的海拔是多少米？", "lang": "zh", "goldAnswer": "5895米", "goldSegIds": ["doc11_seg01-chunk-1:zh", "doc11_seg01-chunk-1:sw"], "answerable": true}
-{"qid": "q-104", "question": "玉米在坦桑尼亚的年产量约为多少？", "lang": "zh", "goldAnswer": "600万吨", "goldSegIds": ["doc12_seg01-chunk-1:zh", "doc12_seg01-chunk-1:sw"], "answerable": true}
-{"qid": "q-105", "question": "丁香主要种植在坦桑尼亚的哪个地区？", "lang": "zh", "goldAnswer": "桑给巴尔", "goldSegIds": ["doc12_seg06-chunk-2:zh", "doc12_seg06-chunk-2:sw"], "answerable": true}
-{"qid": "q-106", "question": "小农户生产了全国多大比例的农产品？", "lang": "zh", "goldAnswer": "85%", "goldSegIds": ["doc12_seg12-chunk-3:zh", "doc12_seg12-chunk-3:sw"], "answerable": true}
-{"qid": "q-107", "question": "坦桑尼亚的牛存栏量约为多少？", "lang": "zh", "goldAnswer": "3300万头", "goldSegIds": ["doc13_seg01-chunk-1:zh", "doc13_seg01-chunk-1:sw"], "answerable": true}
-{"qid": "q-108", "question": "坦桑尼亚最长的河流是哪一条？", "lang": "zh", "goldAnswer": "鲁菲吉河", "goldSegIds": ["doc14_seg01-chunk-1:zh", "doc14_seg01-chunk-1:sw"], "answerable": true}
-{"qid": "q-109", "question": "坦桑尼亚腰果的年产量约为多少吨？", "lang": "zh", "goldAnswer": "30万吨", "goldSegIds": ["doc15_seg07-chunk-2:zh", "doc15_seg07-chunk-2:sw"], "answerable": true}
-{"qid": "q-110", "question": "坦桑尼亚最主要的出口商品是什么？", "lang": "zh", "goldAnswer": "黄金", "goldSegIds": ["doc16_seg01-chunk-1:zh", "doc16_seg01-chunk-1:sw"], "answerable": true}
-{"qid": "q-111", "question": "坦桑尼亚的长雨季通常出现在哪几个月？", "lang": "zh", "goldAnswer": "三月到五月", "goldSegIds": ["doc17_seg01-chunk-1:zh", "doc17_seg01-chunk-1:sw"], "answerable": true}
-{"qid": "q-112", "question": "优良玉米品种能使产量提高多少？", "lang": "zh", "goldAnswer": "30%", "goldSegIds": ["doc18_seg01-chunk-1:zh", "doc18_seg01-chunk-1:sw"], "answerable": true}
-{"qid": "q-113", "question": "坦桑尼亚国家足球队的正式名称是什么？", "lang": "zh", "goldAnswer": "", "goldSegIds": [], "answerable": false}
-{"qid": "q-114", "question": "坦桑尼亚2023年的GDP增长率是多少？", "lang": "zh", "goldAnswer": "", "goldSegIds": [], "answerable": false}
-{"qid": "q-115", "question": "达累斯萨拉姆港的年货物吞吐量是多少吨？", "lang": "zh", "goldAnswer": "", "goldSegIds": [], "answerable": false}
-{"qid": "q-116", "question": "坦桑尼亚一共有多少个国际机场？", "lang": "zh", "goldAnswer": "", "goldSegIds": [], "answerable": false}
+{"qid": "q-101", "question": "坦桑尼亚的国土总面积是多少平方公里？", "lang": "zh", "goldAnswer": "947303平方公里", "goldSegIds": ["doc11_seg01:zh", "doc11_seg01:sw"], "answerable": true}
+{"qid": "q-102", "question": "坦桑尼亚的首都是哪座城市？", "lang": "zh", "goldAnswer": "多多马", "goldSegIds": ["doc11_seg02:zh", "doc11_seg02:sw"], "answerable": true}
+{"qid": "q-103", "question": "乞力马扎罗山的海拔是多少米？", "lang": "zh", "goldAnswer": "5895米", "goldSegIds": ["doc11_seg03:zh", "doc11_seg03:sw"], "answerable": true}
+{"qid": "q-104", "question": "玉米在坦桑尼亚的年产量约为多少？", "lang": "zh", "goldAnswer": "600万吨", "goldSegIds": ["doc12_seg01:zh", "doc12_seg01:sw"], "answerable": true}
+{"qid": "q-105", "question": "丁香主要种植在坦桑尼亚的哪个地区？", "lang": "zh", "goldAnswer": "桑给巴尔", "goldSegIds": ["doc12_seg08:zh", "doc12_seg08:sw"], "answerable": true}
+{"qid": "q-106", "question": "小农户生产了全国多大比例的农产品？", "lang": "zh", "goldAnswer": "85%", "goldSegIds": ["doc12_seg12:zh", "doc12_seg12:sw"], "answerable": true}
+{"qid": "q-107", "question": "坦桑尼亚的牛存栏量约为多少？", "lang": "zh", "goldAnswer": "3300万头", "goldSegIds": ["doc13_seg01:zh", "doc13_seg01:sw"], "answerable": true}
+{"qid": "q-108", "question": "坦桑尼亚最长的河流是哪一条？", "lang": "zh", "goldAnswer": "鲁菲吉河", "goldSegIds": ["doc14_seg03:zh", "doc14_seg03:sw"], "answerable": true}
+{"qid": "q-109", "question": "坦桑尼亚腰果的年产量约为多少吨？", "lang": "zh", "goldAnswer": "30万吨", "goldSegIds": ["doc15_seg07:zh", "doc15_seg07:sw"], "answerable": true}
+{"qid": "q-110", "question": "坦桑尼亚最主要的出口商品是什么？", "lang": "zh", "goldAnswer": "黄金", "goldSegIds": ["doc16_seg01:zh", "doc16_seg01:sw"], "answerable": true}
+{"qid": "q-111", "question": "坦桑尼亚的长雨季通常出现在哪几个月？", "lang": "zh", "goldAnswer": "三月到五月", "goldSegIds": ["doc17_seg01:zh", "doc17_seg01:sw"], "answerable": true}
+{"qid": "q-112", "question": "优良玉米品种能使产量提高多少？", "lang": "zh", "goldAnswer": "30%", "goldSegIds": ["doc18_seg02:zh", "doc18_seg02:sw"], "answerable": true}
+{"qid": "q-113", "question": "维多利亚湖的面积约为多少平方公里？", "lang": "zh", "goldAnswer": "68800平方公里", "goldSegIds": ["doc11_seg04:zh", "doc11_seg04:sw"], "answerable": true}
+{"qid": "q-114", "question": "坦噶尼喀湖的最大深度是多少米？", "lang": "zh", "goldAnswer": "1470米", "goldSegIds": ["doc11_seg05:zh", "doc11_seg05:sw"], "answerable": true}
+{"qid": "q-115", "question": "坦桑尼亚国土中部高原的平均海拔约为多少米？", "lang": "zh", "goldAnswer": "1200米", "goldSegIds": ["doc11_seg06:zh", "doc11_seg06:sw"], "answerable": true}
+{"qid": "q-116", "question": "坦桑尼亚东部濒临哪个大洋？海岸线长约多少公里？", "lang": "zh", "goldAnswer": "印度洋，1424公里", "goldSegIds": ["doc11_seg07:zh", "doc11_seg07:sw"], "answerable": true}
+{"qid": "q-117", "question": "塞伦盖蒂保护区以什么闻名？", "lang": "zh", "goldAnswer": "角马大迁徙", "goldSegIds": ["doc11_seg08:zh", "doc11_seg08:sw"], "answerable": true}
+{"qid": "q-118", "question": "恩戈罗戈罗火山口的直径约多少公里、深约多少米？", "lang": "zh", "goldAnswer": "直径约20公里，深约600米", "goldSegIds": ["doc11_seg09:zh", "doc11_seg09:sw"], "answerable": true}
+{"qid": "q-119", "question": "坦桑尼亚年降水量大约在什么范围？", "lang": "zh", "goldAnswer": "500至1000毫米", "goldSegIds": ["doc11_seg10:zh", "doc11_seg10:sw"], "answerable": true}
+{"qid": "q-120", "question": "2022年坦桑尼亚人口普查显示全国人口约为多少？", "lang": "zh", "goldAnswer": "6170万", "goldSegIds": ["doc11_seg11:zh", "doc11_seg11:sw"], "answerable": true}
+{"qid": "q-121", "question": "木薯是坦桑尼亚的第几大粮食作物？主要种植在哪里？", "lang": "zh", "goldAnswer": "第二大粮食作物，主要种植在沿海地区", "goldSegIds": ["doc12_seg02:zh", "doc12_seg02:sw"], "answerable": true}
+{"qid": "q-122", "question": "水稻主要种植在坦桑尼亚哪些地区？", "lang": "zh", "goldAnswer": "姆贝亚、莫罗戈罗和欣延加", "goldSegIds": ["doc12_seg03:zh", "doc12_seg03:sw"], "answerable": true}
+{"qid": "q-123", "question": "棉花主要种植在坦桑尼亚哪个区域？", "lang": "zh", "goldAnswer": "湖区，尤其是姆万扎和欣延加", "goldSegIds": ["doc12_seg06:zh", "doc12_seg06:sw"], "answerable": true}
+{"qid": "q-124", "question": "剑麻种植在坦桑尼亚哪个地区？", "lang": "zh", "goldAnswer": "坦噶", "goldSegIds": ["doc12_seg09:zh", "doc12_seg09:sw"], "answerable": true}
+{"qid": "q-125", "question": "茶叶主要种植在坦桑尼亚哪里？", "lang": "zh", "goldAnswer": "南部高地，如穆芬迪和恩琼贝", "goldSegIds": ["doc12_seg10:zh", "doc12_seg10:sw"], "answerable": true}
+{"qid": "q-126", "question": "农业吸纳了坦桑尼亚全国多大比例的劳动力？", "lang": "zh", "goldAnswer": "65%", "goldSegIds": ["doc12_seg11:zh", "doc12_seg11:sw"], "answerable": true}
+{"qid": "q-127", "question": "坦桑尼亚山羊存栏约为多少万只？", "lang": "zh", "goldAnswer": "2400万只", "goldSegIds": ["doc13_seg02:zh", "doc13_seg02:sw"], "answerable": true}
+{"qid": "q-128", "question": "坦桑尼亚绵羊存栏约为多少万只？", "lang": "zh", "goldAnswer": "800万只", "goldSegIds": ["doc13_seg03:zh", "doc13_seg03:sw"], "answerable": true}
+{"qid": "q-129", "question": "坦桑尼亚家禽存栏约为多少万只？", "lang": "zh", "goldAnswer": "8000万只", "goldSegIds": ["doc13_seg04:zh", "doc13_seg04:sw"], "answerable": true}
+{"qid": "q-130", "question": "坦桑尼亚年产奶量约为多少升？", "lang": "zh", "goldAnswer": "30亿升", "goldSegIds": ["doc13_seg06:zh", "doc13_seg06:sw"], "answerable": true}
+{"qid": "q-131", "question": "畜牧业贡献了坦桑尼亚国内生产总值的百分之几？", "lang": "zh", "goldAnswer": "7%", "goldSegIds": ["doc13_seg11:zh", "doc13_seg11:sw"], "answerable": true}
+{"qid": "q-132", "question": "坦桑尼亚可灌溉潜力约为多少万公顷？", "lang": "zh", "goldAnswer": "290万公顷", "goldSegIds": ["doc14_seg02:zh", "doc14_seg02:sw"], "answerable": true}
+{"qid": "q-133", "question": "朱利叶斯·尼雷尔水电站的装机容量是多少兆瓦？", "lang": "zh", "goldAnswer": "2115兆瓦", "goldSegIds": ["doc14_seg04:zh", "doc14_seg04:sw"], "answerable": true}
+{"qid": "q-134", "question": "坦桑尼亚约有多大比例的农业依赖天然降水？", "lang": "zh", "goldAnswer": "90%", "goldSegIds": ["doc14_seg07:zh", "doc14_seg07:sw"], "answerable": true}
+{"qid": "q-135", "question": "坦桑尼亚计划到2030年将灌溉面积扩大到多少公顷？", "lang": "zh", "goldAnswer": "100万公顷", "goldSegIds": ["doc14_seg10:zh", "doc14_seg10:sw"], "answerable": true}
+{"qid": "q-136", "question": "坦桑尼亚全国合作社数量超过多少个？", "lang": "zh", "goldAnswer": "一万个", "goldSegIds": ["doc15_seg06:zh", "doc15_seg06:sw"], "answerable": true}
+{"qid": "q-137", "question": "自2021年以来化肥价格上涨了约百分之多少？", "lang": "zh", "goldAnswer": "40%", "goldSegIds": ["doc15_seg08:zh", "doc15_seg08:sw"], "answerable": true}
+{"qid": "q-138", "question": "坦桑尼亚农业预算约占国家预算的百分之几？", "lang": "zh", "goldAnswer": "5%", "goldSegIds": ["doc15_seg10:zh", "doc15_seg10:sw"], "answerable": true}
+{"qid": "q-139", "question": "坦赞铁路连接了坦桑尼亚和哪个国家？", "lang": "zh", "goldAnswer": "赞比亚", "goldSegIds": ["doc16_seg04:zh", "doc16_seg04:sw"], "answerable": true}
+{"qid": "q-140", "question": "坦桑尼亚年出口总额约为多少美元？", "lang": "zh", "goldAnswer": "70亿美元", "goldSegIds": ["doc16_seg06:zh", "doc16_seg06:sw"], "answerable": true}
+{"qid": "q-141", "question": "坦桑尼亚旅游业年创汇约为多少美元？", "lang": "zh", "goldAnswer": "25亿美元", "goldSegIds": ["doc16_seg08:zh", "doc16_seg08:sw"], "answerable": true}
+{"qid": "q-142", "question": "坦桑尼亚的旱季在几月到几月之间？", "lang": "zh", "goldAnswer": "六月至九月", "goldSegIds": ["doc17_seg02:zh", "doc17_seg02:sw"], "answerable": true}
+{"qid": "q-143", "question": "坦桑尼亚全国农业推广人员约有多少人？", "lang": "zh", "goldAnswer": "1.5万人", "goldSegIds": ["doc18_seg04:zh", "doc18_seg04:sw"], "answerable": true}
+{"qid": "q-144", "question": "坦桑尼亚国家足球队的正式名称是什么？", "lang": "zh", "goldAnswer": "", "goldSegIds": [], "answerable": false}
+{"qid": "q-145", "question": "坦桑尼亚2023年的GDP增长率是多少？", "lang": "zh", "goldAnswer": "", "goldSegIds": [], "answerable": false}
+{"qid": "q-146", "question": "达累斯萨拉姆港的年货物吞吐量是多少吨？", "lang": "zh", "goldAnswer": "", "goldSegIds": [], "answerable": false}
+{"qid": "q-147", "question": "坦桑尼亚一共有多少个国际机场？", "lang": "zh", "goldAnswer": "", "goldSegIds": [], "answerable": false}
+{"qid": "q-148", "question": "坦桑尼亚当前的外汇储备规模是多少？", "lang": "zh", "goldAnswer": "", "goldSegIds": [], "answerable": false}
+{"qid": "q-149", "question": "坦桑尼亚共有多少处世界自然遗产？", "lang": "zh", "goldAnswer": "", "goldSegIds": [], "answerable": false}
+{"qid": "q-150", "question": "坦桑尼亚主要出口港口的集装箱吞吐量排名如何？", "lang": "zh", "goldAnswer": "", "goldSegIds": [], "answerable": false}

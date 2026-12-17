@@ -429,6 +429,7 @@ components:
         abstained: { type: boolean, description: 是否弃权 }
         degraded: { type: boolean, description: 是否降级（超时或模块异常） }
         latencyMs: { type: integer, format: int64, description: 端到端耗时 }
+        abstainReason: { type: string, description: 弃权原因分级标签；非弃权为 null }
 
     EvidenceItem:
       type: object

@@ -247,6 +247,7 @@ onBeforeUnmount(() => {
       <h3>系统弃权</h3>
       <p v-if="response.degraded" class="degraded-note">部分环节超时，以下为已获得的降级结果。</p>
       <p>{{ response.answer }}</p>
+      <p v-if="response.abstainReason" class="abstain-reason">弃权原因：{{ response.abstainReason }}</p>
       <p class="muted">置信度 {{ response.confidence }}，证据不足以可靠作答，已禁用答案复制。</p>
       <EvidencePanel :evidence="response.evidence" :active-seg-id="activeSegId" @select="activeSegId = $event" />
     </div>
@@ -314,6 +315,7 @@ onBeforeUnmount(() => {
 .claim-reason, .claim-advice { margin: 8px 0 0; font-size: 13px; }
 .claim-actions { display: flex; gap: 8px; margin-top: 8px; }
 .abstain-card { border-color: var(--color-abstain-border); background: var(--color-abstain); }
+.abstain-reason { margin: 8px 0 0; font-size: 13px; color: var(--color-contradict); }
 .error-card { border-color: var(--color-contradict); }
 .degraded-note { border-color: var(--color-abstain-border); background: var(--color-abstain); padding: 10px 12px; margin-bottom: 12px; }
 .copy-message { margin-left: 8px; }

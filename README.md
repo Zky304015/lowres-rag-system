@@ -61,7 +61,7 @@ reports/                      评测结果导出
 ### 数据与评测集
 
 - `data/raw/demo.jsonl`（本地生成，不入库）是 6 条中/斯瓦希里双语句料，用来演示导入链路。
-- `data/eval/eval_set.jsonl` 是与之配套的 9 题评测集（6 题可答 + 3 题应弃权），
+- `data/eval/eval_set.jsonl` 是与之配套的 50 题评测集（43 题可答 + 7 题应弃权），
   `goldSegIds` 写的是索引块 id，与语料同版本；换语料必须同步换评测集，否则指标没有意义。
 - `reports/`、`data/processed/` 不入库：评测报告在本地生成，答辩需要时现场跑一次即可。
 

@@ -96,6 +96,7 @@ export interface AskResponse {
   abstained: boolean
   degraded?: boolean
   latencyMs?: number
+  abstainReason?: string | null
   progress?: AskProgress
 }
 

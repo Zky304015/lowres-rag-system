@@ -176,6 +176,13 @@ public class AskController {
         long latency = System.currentTimeMillis() - start;
         metrics.record(latency, abstained);
 
+        // 弃权原因分级：按"先证据、再模型、再生成、再支持率、再置信度"的优先级给出唯一标签，
+        // 便于前端在弃权卡片上分类展示，也便于评测统计各类弃权占比。
+        String abstainReason = abstained ? classifyAbstainReason(evidence.isEmpty(),
+                generated.abstained(),
+                generated.answer() == null || generated.answer().isBlank(),
+                supportRatio, supportRatioMin, confidence, confidenceMin) : null;
+
         // 角标文案：第 i 个对应 rank=i+1 的证据，前端 citations[rank-1] 直接用。
         // 只有被断言真正引用到的证据才给角标，其余位置留空串：
         // 数组长度保持不变，前端按 rank 取不会错位，同时避免"只引用①却列出①②③④"的假引用。
@@ -200,7 +207,7 @@ public class AskController {
                 confidence, abstained, latency, evidenceForHistory, claimsForHistory);
 
         return ApiResponse.ok(new AskResponse(
-                answer, citations, evidence, claims, confidence, abstained, degraded, latency));
+                answer, citations, evidence, claims, confidence, abstained, degraded, latency, abstainReason));
     }
 
     /** ①②③… 与证据条数同长，超过 20 条回退成数字序号 */
@@ -265,6 +272,32 @@ public class AskController {
                 .filter(c -> c.label() == com.lowres.rag.api.dto.ClaimLabel.SUPPORT)
                 .count();
         return (double) support / claims.size();
+    }
+
+    /**
+     * 弃权原因分级标签，按"证据 → 模型 → 生成 → 支持率 → 置信度"的优先级取首个命中项。
+     * 同一轮弃权只返回一个主标签，避免前端与评测重复归因。
+     */
+    private String classifyAbstainReason(boolean evidenceEmpty, boolean modelAbstained,
+                                         boolean answerBlank, double supportRatio,
+                                         double supportRatioMin, double confidence,
+                                         double confidenceMin) {
+        if (evidenceEmpty) {
+            return "未检索到相关证据";
+        }
+        if (modelAbstained) {
+            return "模型侧判定问题不可答";
+        }
+        if (answerBlank) {
+            return "生成内容为空";
+        }
+        if (supportRatio < supportRatioMin) {
+            return "证据对答案的支持率不足";
+        }
+        if (confidence < confidenceMin) {
+            return "综合置信度低于阈值";
+        }
+        return "模型侧弃权";
     }
 
     /** 请求级临时覆盖：只影响本次问答，不落盘、不影响全局配置 */
