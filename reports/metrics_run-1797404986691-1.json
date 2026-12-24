@@ -1,0 +1,180 @@
+{
+  "runId" : "run-1797404986691-1",
+  "setId" : "default",
+  "elapsedMs" : 1701,
+  "metrics" : {
+    "b0" : {
+      "em" : 0.0,
+      "f1" : 0.0,
+      "hallucinationRate" : 0.0,
+      "recallAt5" : 0.0,
+      "ndcgAt5" : 0.0,
+      "falseRejectRate" : 1.0,
+      "p95LatencyMs" : 1.0,
+      "answerCoverage" : 0.0,
+      "samples" : 50
+    },
+    "b1" : {
+      "em" : 0.0,
+      "f1" : 0.1554,
+      "hallucinationRate" : 0.0,
+      "recallAt5" : 0.0,
+      "ndcgAt5" : 0.0,
+      "falseRejectRate" : 0.2791,
+      "p95LatencyMs" : 6.0,
+      "answerCoverage" : 0.4457,
+      "samples" : 50
+    },
+    "b2" : {
+      "em" : 0.0,
+      "f1" : 0.1514,
+      "hallucinationRate" : 0.0,
+      "recallAt5" : 0.0,
+      "ndcgAt5" : 0.0,
+      "falseRejectRate" : 0.2791,
+      "p95LatencyMs" : 6.0,
+      "answerCoverage" : 0.4457,
+      "samples" : 50
+    },
+    "ours" : {
+      "em" : 0.0,
+      "f1" : 0.1554,
+      "hallucinationRate" : 0.0,
+      "recallAt5" : 0.0,
+      "ndcgAt5" : 0.0,
+      "falseRejectRate" : 0.2791,
+      "p95LatencyMs" : 3.0,
+      "answerCoverage" : 0.4457,
+      "samples" : 50
+    }
+  },
+  "rows" : [ {
+    "system" : "b0",
+    "metric" : "em",
+    "value" : 0.0
+  }, {
+    "system" : "b0",
+    "metric" : "f1",
+    "value" : 0.0
+  }, {
+    "system" : "b0",
+    "metric" : "hallucinationRate",
+    "value" : 0.0
+  }, {
+    "system" : "b0",
+    "metric" : "recallAt5",
+    "value" : 0.0
+  }, {
+    "system" : "b0",
+    "metric" : "ndcgAt5",
+    "value" : 0.0
+  }, {
+    "system" : "b0",
+    "metric" : "falseRejectRate",
+    "value" : 1.0
+  }, {
+    "system" : "b0",
+    "metric" : "p95LatencyMs",
+    "value" : 1.0
+  }, {
+    "system" : "b0",
+    "metric" : "answerCoverage",
+    "value" : 0.0
+  }, {
+    "system" : "b1",
+    "metric" : "em",
+    "value" : 0.0
+  }, {
+    "system" : "b1",
+    "metric" : "f1",
+    "value" : 0.1554
+  }, {
+    "system" : "b1",
+    "metric" : "hallucinationRate",
+    "value" : 0.0
+  }, {
+    "system" : "b1",
+    "metric" : "recallAt5",
+    "value" : 0.0
+  }, {
+    "system" : "b1",
+    "metric" : "ndcgAt5",
+    "value" : 0.0
+  }, {
+    "system" : "b1",
+    "metric" : "falseRejectRate",
+    "value" : 0.2791
+  }, {
+    "system" : "b1",
+    "metric" : "p95LatencyMs",
+    "value" : 6.0
+  }, {
+    "system" : "b1",
+    "metric" : "answerCoverage",
+    "value" : 0.4457
+  }, {
+    "system" : "b2",
+    "metric" : "em",
+    "value" : 0.0
+  }, {
+    "system" : "b2",
+    "metric" : "f1",
+    "value" : 0.1514
+  }, {
+    "system" : "b2",
+    "metric" : "hallucinationRate",
+    "value" : 0.0
+  }, {
+    "system" : "b2",
+    "metric" : "recallAt5",
+    "value" : 0.0
+  }, {
+    "system" : "b2",
+    "metric" : "ndcgAt5",
+    "value" : 0.0
+  }, {
+    "system" : "b2",
+    "metric" : "falseRejectRate",
+    "value" : 0.2791
+  }, {
+    "system" : "b2",
+    "metric" : "p95LatencyMs",
+    "value" : 6.0
+  }, {
+    "system" : "b2",
+    "metric" : "answerCoverage",
+    "value" : 0.4457
+  }, {
+    "system" : "ours",
+    "metric" : "em",
+    "value" : 0.0
+  }, {
+    "system" : "ours",
+    "metric" : "f1",
+    "value" : 0.1554
+  }, {
+    "system" : "ours",
+    "metric" : "hallucinationRate",
+    "value" : 0.0
+  }, {
+    "system" : "ours",
+    "metric" : "recallAt5",
+    "value" : 0.0
+  }, {
+    "system" : "ours",
+    "metric" : "ndcgAt5",
+    "value" : 0.0
+  }, {
+    "system" : "ours",
+    "metric" : "falseRejectRate",
+    "value" : 0.2791
+  }, {
+    "system" : "ours",
+    "metric" : "p95LatencyMs",
+    "value" : 3.0
+  }, {
+    "system" : "ours",
+    "metric" : "answerCoverage",
+    "value" : 0.4457
+  } ]
+}

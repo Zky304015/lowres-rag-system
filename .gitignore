@@ -7,11 +7,10 @@ target/
 .DS_Store
 *.log
 
-# 数据与结果不入库，只保留占位
+# 原始语料不入库，只保留占位；实验留痕（reports/）需入库以便复现
 data/raw/*
 data/processed/*
 data/snapshot/*
-reports/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 !data/snapshot/.gitkeep
